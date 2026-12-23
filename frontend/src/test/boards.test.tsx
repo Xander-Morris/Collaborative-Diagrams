@@ -104,11 +104,12 @@ test('deleting asks first and removes the row', async () => {
   expect(confirm).toHaveBeenCalledTimes(2)
 })
 
-test('viewers get no rename or delete controls', async () => {
+test('viewers can leave, but get no rename or delete controls', async () => {
   server.use(signedIn, list(board('b1', 'Payments', 'viewer')))
   open('/boards')
   expect(await screen.findByRole('link', { name: 'Payments' })).toBeVisible()
-  expect(screen.queryByRole('button', { name: /Payments/ })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Leave Payments' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: /(Rename|Delete) Payments/ })).toBeNull()
 })
 
 test('more boards load from the next cursor', async () => {

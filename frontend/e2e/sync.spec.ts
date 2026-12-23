@@ -4,18 +4,10 @@ async function openSharedBoard(page: Page) {
   await page.goto('/boards')
   await page.getByRole('button', { name: 'New board' }).click()
   await expect(page.getByRole('status')).toHaveText('Saved')
-  // The share dialog arrives in a later milestone, so use the API.
-  const id = page.url().split('/').at(-1)
-  const status = await page.evaluate(async (id) => {
-    const token = document.cookie.match(/XSRF-TOKEN=([^;]+)/)![1]
-    const response = await fetch(`/api/boards/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': token },
-      body: JSON.stringify({ linkAccess: 'editor' })
-    })
-    return response.status
-  }, id)
-  expect(status).toBe(200)
+  await page.getByRole('button', { name: 'Share' }).click()
+  await page.getByLabel('Anyone with the link').selectOption('editor')
+  await expect(page.getByText('People who open the link join')).toBeVisible()
+  await page.keyboard.press('Escape')
 }
 
 const box = (page: Page, label: string) => page.locator('.react-flow__node', { hasText: label })
@@ -23,6 +15,14 @@ const box = (page: Page, label: string) => page.locator('.react-flow__node', { h
 /** The node's position on the board, whatever the zoom. */
 const transform = (page: Page, label: string) =>
   box(page, label).evaluate((node) => (node as HTMLElement).style.transform)
+
+async function draw(page: Page, label: string, x: number) {
+  await page.keyboard.press('r')
+  await page.locator('.react-flow__pane').click({ position: { x, y: 120 } })
+  await page.keyboard.press('Enter')
+  await page.keyboard.type(label)
+  await page.keyboard.press('Escape')
+}
 
 async function drag(page: Page, label: string, dx: number, dy: number) {
   const bounds = (await box(page, label).boundingBox())!
@@ -46,7 +46,7 @@ test('two people edit together, and one works offline', async ({ page: ada, brow
   await lin.goto(ada.url())
   await expect(lin.getByRole('status')).toHaveText('Saved')
 
-  await ada.getByRole('button', { name: 'Add service' }).click()
+  await draw(ada, 'Service 1', 300)
   await expect(box(lin, 'Service 1')).toBeVisible()
 
   const before = await transform(lin, 'Service 1')
@@ -60,7 +60,7 @@ test('two people edit together, and one works offline', async ({ page: ada, brow
   await expect(lin.getByRole('status')).toHaveText('Offline')
   await drag(lin, 'Service 1', 0, 150)
   await expect(lin.getByRole('status')).toHaveText('Offline, 1 unsaved change')
-  await ada.getByRole('button', { name: 'Add service' }).click()
+  await draw(ada, 'Service 2', 800)
   await expect(ada.getByRole('status')).toHaveText('Saved')
   await expect(box(lin, 'Service 2')).toHaveCount(0)
 

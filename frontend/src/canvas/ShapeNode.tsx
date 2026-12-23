@@ -1,0 +1,65 @@
+import { memo } from 'react'
+import { Handle, NodeResizer, Position, type Node, type NodeProps } from '@xyflow/react'
+import { cn } from '@/src/lib/utils'
+import type { NodeElement } from '@/src/sync/protocol'
+import { useCanvas } from './CanvasContext'
+import { LabelEditor } from './LabelEditor'
+import { shapePath } from './shapes'
+
+export type ShapeNodeType = Node<{ element: NodeElement }, 'shape'>
+
+export const ShapeNode = memo(function ShapeNode({
+  id,
+  data: { element },
+  selected,
+  isConnectable,
+  width = element.w,
+  height = element.h
+}: NodeProps<ShapeNodeType>) {
+  const { editing, resizable, finishEditing, resize } = useCanvas()
+  const isText = element.shape === 'text'
+  // The editor and the label share these, so text doesn't jump when typing starts.
+  const text = cn('w-full px-3 py-2 text-sm/5 wrap-break-word whitespace-pre-wrap', !isText && 'text-center')
+
+  return (
+    <div
+      className={cn(
+        'flex size-full justify-center text-heading',
+        isText ? 'items-start' : 'items-center',
+        element.shape === 'triangle' && 'items-end',
+        isText && selected && 'rounded-sm outline outline-brand'
+      )}
+    >
+      {!isText && (
+        <svg className="absolute inset-0 size-full overflow-visible" aria-hidden>
+          <path
+            d={shapePath(element.shape, width, height)}
+            className={cn('fill-card stroke-[1.5]', selected ? 'stroke-brand' : 'stroke-muted-foreground')}
+            strokeLinejoin="round"
+          />
+        </svg>
+      )}
+      {editing === id ? (
+        <LabelEditor
+          label={element.label}
+          name="Text"
+          className={cn('relative', text)}
+          onFinish={(label, textHeight) => finishEditing(element, label, textHeight)}
+        />
+      ) : (
+        <p className={cn('relative', text)}>{element.label}</p>
+      )}
+      <Handle type="source" position={Position.Top} isConnectable={isConnectable} className="shape-handle" />
+      {selected && resizable && (
+        <NodeResizer
+          color="var(--brand)"
+          minWidth={30}
+          minHeight={30}
+          maxWidth={20_000}
+          maxHeight={20_000}
+          onResizeEnd={(_event, frame) => resize(id, frame)}
+        />
+      )}
+    </div>
+  )
+})

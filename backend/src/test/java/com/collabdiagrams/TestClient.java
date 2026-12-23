@@ -9,6 +9,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Map;
+import java.util.UUID;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -26,6 +27,8 @@ public class TestClient {
 
 	private String userId;
 
+	private final String email = UUID.randomUUID() + "@example.com";
+
 	TestClient(int port) {
 		this.baseUrl = "http://localhost:" + port;
 	}
@@ -40,6 +43,22 @@ public class TestClient {
 	void signInAsGuest(String name) {
 		get("/api/me"); // Picks up the CSRF cookie.
 		userId = post("/api/auth/guest", Map.of("displayName", name)).text("id");
+	}
+
+	void signUp(String name) {
+		get("/api/me");
+		userId = post("/api/auth/signup", Map.of("displayName", name, "email", email, "password", "correct horse"))
+			.text("id");
+	}
+
+	Response logIn(String email, String password) {
+		get("/api/me");
+		return post("/api/auth/login", Map.of("email", email, "password", password));
+	}
+
+	/** The address {@link #signUp} uses. */
+	public String email() {
+		return email;
 	}
 
 	public String userId() {

@@ -55,6 +55,10 @@ cd backend
 
 It is ready when the log says `Started Application`. Leave this terminal open.
 
+Backend changes apply by themselves. VS Code's Java extension compiles a file when you save it, and Spring Boot devtools
+then restarts the app in about a second. In an editor that doesn't compile on save, run `.\mvnw.cmd compile` in another
+terminal. Changes to `pom.xml` or environment variables still need Ctrl+C and a fresh start.
+
 ### 3. Frontend
 
 In a second terminal:

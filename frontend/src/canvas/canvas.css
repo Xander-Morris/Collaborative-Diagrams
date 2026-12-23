@@ -1,0 +1,29 @@
+@import '@xyflow/react/dist/base.css';
+
+/* The whole shape is its connection point. It only takes the pointer while the connector tool is on. */
+.react-flow .shape-handle {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: none;
+  border-radius: 6px;
+  background: transparent;
+}
+
+.react-flow .shape-handle.connectionindicator:hover,
+.react-flow .shape-handle.connectingfrom,
+.react-flow .shape-handle.connectingto,
+.react-flow .shape-handle.clickconnecting {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}
+
+/* While placing, clicks pass through to the canvas, so shapes can go on top of each other. */
+.react-flow.placing .react-flow__pane {
+  cursor: crosshair;
+}
+
+.react-flow.placing .react-flow__node,
+.react-flow.placing .react-flow__edge {
+  pointer-events: none !important;
+}

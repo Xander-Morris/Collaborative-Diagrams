@@ -30,7 +30,7 @@ public class BoardRepository {
 		jdbc.sql("""
 				WITH new_board AS (
 				    INSERT INTO board (id, owner_id, title, expires_at)
-				    SELECT :id, u.id, :title, CASE WHEN u.github_id IS NULL THEN now() + interval '24 hours' END
+				    SELECT :id, u.id, :title, CASE WHEN u.github_id IS NULL AND u.email IS NULL THEN now() + interval '24 hours' END
 				    FROM app_user u WHERE u.id = :owner
 				    RETURNING id, owner_id
 				)
@@ -77,6 +77,40 @@ public class BoardRepository {
 				ON CONFLICT (board_id, user_id) DO UPDATE SET role = excluded.role
 				WHERE board_member.role = 'viewer'
 				""").param("board", boardId).param("user", userId).param("role", role.value()).update();
+	}
+
+	/** Adds a member or changes their role. The owner's row is never touched. Returns whether anything was saved. */
+	boolean invite(UUID boardId, UUID userId, Role role) {
+		return jdbc.sql("""
+				INSERT INTO board_member (board_id, user_id, role) VALUES (:board, :user, :role)
+				ON CONFLICT (board_id, user_id) DO UPDATE SET role = excluded.role
+				WHERE board_member.role <> 'owner'
+				""").param("board", boardId).param("user", userId).param("role", role.value()).update() == 1;
+	}
+
+	/** Gives an account everything a guest owned or had joined. The boards no longer expire. */
+	void claim(UUID guestId, UUID userId) {
+		jdbc.sql("UPDATE board SET owner_id = :user, expires_at = NULL WHERE owner_id = :guest")
+			.param("guest", guestId)
+			.param("user", userId)
+			.update();
+		if (guestId.equals(userId)) {
+			return;
+		}
+		// Where both are members, the stronger role wins.
+		jdbc.sql("""
+				DELETE FROM board_member mine USING board_member theirs
+				WHERE mine.user_id = :user AND theirs.user_id = :guest AND mine.board_id = theirs.board_id
+				  AND (theirs.role = 'owner' OR mine.role = 'viewer')
+				""").param("guest", guestId).param("user", userId).update();
+		jdbc.sql("""
+				DELETE FROM board_member theirs USING board_member mine
+				WHERE mine.user_id = :user AND theirs.user_id = :guest AND mine.board_id = theirs.board_id
+				""").param("guest", guestId).param("user", userId).update();
+		jdbc.sql("UPDATE board_member SET user_id = :user WHERE user_id = :guest")
+			.param("guest", guestId)
+			.param("user", userId)
+			.update();
 	}
 
 	List<Member> members(UUID boardId) {

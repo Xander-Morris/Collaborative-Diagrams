@@ -1,12 +1,20 @@
 import { useState } from 'react'
 import { useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { LogOut, Pencil, Plus, Trash2 } from 'lucide-react'
 import { ensureUser, meQuery } from '@/src/api/auth'
-import { boardListQuery, useCreateBoard, useDeleteBoard, useRenameBoard, type Board } from '@/src/api/boards'
+import {
+  boardListQuery,
+  useCreateBoard,
+  useDeleteBoard,
+  useRemoveMember,
+  useRenameBoard,
+  type Board
+} from '@/src/api/boards'
+import { AccountMenu } from '@/src/components/AccountMenu'
+import { ErrorNote } from '@/src/components/ErrorNote'
 import { Button } from '@/src/components/ui/button'
 import { Input } from '@/src/components/ui/input'
-import { errorMessage } from '@/src/lib/utils'
 
 export const Route = createFileRoute('/boards/')({
   loader: async ({ context: { queryClient } }) => {
@@ -35,10 +43,16 @@ function Boards() {
           <h1 className="text-2xl font-semibold tracking-tight">Your boards</h1>
           <p className="mt-1 text-sm text-muted-foreground">Signed in as {me?.displayName}</p>
         </div>
-        <Button onClick={createBoard} disabled={create.isPending}>
-          <Plus /> New board
-        </Button>
+        <div className="flex items-center gap-2">
+          <AccountMenu />
+          <Button onClick={createBoard} disabled={create.isPending}>
+            <Plus /> New board
+          </Button>
+        </div>
       </header>
+      {me?.guest && (
+        <p className="mb-4 text-sm text-muted-foreground">Guest boards last 24 hours. Sign up to keep yours.</p>
+      )}
       <ErrorNote error={create.error} />
       {boards.length === 0 ? (
         <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
@@ -47,7 +61,7 @@ function Boards() {
       ) : (
         <ul className="divide-y rounded-xl border bg-card">
           {boards.map((board) => (
-            <BoardRow key={board.id} board={board} />
+            <BoardRow key={board.id} board={board} userId={me!.id} />
           ))}
         </ul>
       )}
@@ -62,10 +76,11 @@ function Boards() {
 
 const dates = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
-function BoardRow({ board }: { board: Board }) {
+function BoardRow({ board, userId }: { board: Board; userId: string }) {
   const [draft, setDraft] = useState<string | null>(null)
   const rename = useRenameBoard()
   const remove = useDeleteBoard()
+  const leave = useRemoveMember(board.id)
 
   const save = () => {
     const title = draft?.trim()
@@ -116,7 +131,7 @@ function BoardRow({ board }: { board: Board }) {
             <Pencil />
           </Button>
         )}
-        {board.role === 'owner' && (
+        {board.role === 'owner' ? (
           <Button
             variant="ghost"
             size="icon"
@@ -125,18 +140,19 @@ function BoardRow({ board }: { board: Board }) {
           >
             <Trash2 />
           </Button>
+        ) : (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Leave ${board.title}`}
+            title="Leave this board"
+            onClick={() => window.confirm(`Leave "${board.title}"?`) && leave.mutate(userId)}
+          >
+            <LogOut />
+          </Button>
         )}
       </div>
-      <ErrorNote error={rename.error} />
+      <ErrorNote error={rename.error ?? leave.error} />
     </li>
-  )
-}
-
-function ErrorNote({ error }: { error: Error | null }) {
-  if (!error) return null
-  return (
-    <p role="alert" className="my-2 text-sm text-destructive">
-      {errorMessage(error)}
-    </p>
   )
 }

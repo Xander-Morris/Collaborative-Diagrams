@@ -15,11 +15,19 @@ public class ApiException extends ErrorResponseException {
 		return new ApiException(HttpStatus.BAD_REQUEST, detail);
 	}
 
+	public static ApiException unauthorized(String detail) {
+		return new ApiException(HttpStatus.UNAUTHORIZED, detail);
+	}
+
 	public static ApiException forbidden(String detail) {
 		return new ApiException(HttpStatus.FORBIDDEN, detail);
 	}
 
 	public static ApiException notFound(String detail) {
 		return new ApiException(HttpStatus.NOT_FOUND, detail);
+	}
+
+	public static ApiException conflict(String detail) {
+		return new ApiException(HttpStatus.CONFLICT, detail);
 	}
 }

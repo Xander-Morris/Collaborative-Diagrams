@@ -1,0 +1,46 @@
+# The editor
+
+The board is a canvas with a floating toolbar. Viewers see the canvas without the toolbar.
+
+## Tools
+
+| Tool       | Shortcut              | What it does                                                    |
+| ---------- | --------------------- | --------------------------------------------------------------- |
+| Select     | `V` or `Esc`          | Click to select, drag to move, drag the handles to resize       |
+| Text box   | `T`                   | Click the canvas, then type. A text box left empty is removed   |
+| Shapes     | `R` for a rectangle   | Pick a shape, then click where it should go                     |
+| Connectors | `C` for a solid arrow | Drag from one shape to another, or click each in turn. Stays on |
+
+You can also drag a text box or shape from the toolbar, including from the open shapes menu, and drop it on the canvas.
+An outline shows where it will land. Drop it outside the canvas or press `Esc` to cancel. Drop a connector on a shape to
+start it there, then click the shape it should point to.
+
+Double-click empty canvas to start a text box there.
+
+Double-click a shape or connector to edit its text, or select it and press `Enter`. Click away or press `Esc` to save.
+`Delete` or `Backspace` removes the selection. Deleting a shape also deletes its connectors.
+
+The settings button in the header moves the toolbar to the left, right, top, or bottom. The choice is saved in the
+browser and applies to every board. Other people keep their own.
+
+## How it works
+
+Everything on a board is an _element_: a node (a shape or text box) or a connector between two nodes. Selection,
+half-finished drags, and text still being typed belong to one person, so `BoardCanvas` keeps them out of the shared
+document. When a drag, resize, or edit ends, it is sent as one operation.
+
+Connectors store only the two shapes they join. `geometry.ts` works out where the line meets each outline, so arrows
+stay attached while shapes move or change size.
+
+Dragging from the toolbar uses pointer events rather than the browser's drag and drop, so it works with touch.
+`toolDrag.ts` notices the drag, `ToolGhost.tsx` draws the outline, and `BoardCanvas` handles the drop.
+
+New elements get a `z` above everything else on the board, which puts them in front.
+
+## Adding a shape
+
+1. Add its name to `NodeShape` in `frontend/src/sync/protocol.ts`, and to the `shape` list in the backend's
+   `ElementSchema.java`. The server rejects shapes it doesn't know.
+2. Describe it in `frontend/src/canvas/shapes.ts`: its name, starting size, and corners, plus a path if it has curves.
+   Corners must form a convex outline.
+3. Add it to `MENU_SHAPES` in the same file.

@@ -42,6 +42,13 @@ public abstract class IntegrationTest {
 		return new TestClient(port);
 	}
 
+	/** Someone with an account and an email nobody else has. */
+	protected TestClient account(String name) {
+		var client = anonymous();
+		client.signUp(name);
+		return client;
+	}
+
 	protected TestClient guest(String name) {
 		var client = anonymous();
 		client.signInAsGuest(name);

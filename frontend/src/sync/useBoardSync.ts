@@ -1,7 +1,7 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { connectToBoard } from './connect'
 import { SyncEngine, type SyncState } from './engine'
-import type { RejectionReason } from './protocol'
+import type { Change, RejectionReason } from './protocol'
 
 /** Long enough to check another tab, short enough that forgotten tabs don't keep a free server awake. */
 const HIDDEN_LIMIT_MS = 5 * 60_000
@@ -36,5 +36,6 @@ export function useBoardSync(boardId: string, onRejected: (reason: RejectionReas
     }
   }, [engine])
 
-  return { ...state, submit: engine.submit.bind(engine) }
+  const submit = useCallback((changes: Change[]) => engine.submit(changes), [engine])
+  return { ...state, submit }
 }

@@ -19,12 +19,14 @@ export type Board = {
   updatedAt: string
   expiresAt: string | null
 }
+export type Member = { userId: string; displayName: string; color: string; role: Role }
 export type BoardPage = { items: Board[]; nextCursor: string | null }
 
 export const boardKeys = {
   all: ['boards'] as const,
   list: () => [...boardKeys.all, 'list'] as const,
-  detail: (id: string) => [...boardKeys.all, 'detail', id] as const
+  detail: (id: string) => [...boardKeys.all, 'detail', id] as const,
+  members: (id: string) => [...boardKeys.all, 'members', id] as const
 }
 
 export const boardListQuery = infiniteQueryOptions({
@@ -88,5 +90,63 @@ export function useDeleteBoard() {
     onError: (_error, _id, rollback) => rollback?.(),
     onSuccess: (_data, id) => queryClient.removeQueries({ queryKey: boardKeys.detail(id) }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: boardKeys.list() })
+  })
+}
+
+export const membersQuery = (boardId: string) =>
+  queryOptions({
+    queryKey: boardKeys.members(boardId),
+    queryFn: ({ signal }) => api<Member[]>(`/boards/${boardId}/members`, { signal }),
+    // People join at any time.
+    staleTime: 0
+  })
+
+/** Saves a board opened through its link to this user's list. Harmless for someone who is already a member. */
+export function useJoinBoard() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api<Board>(`/boards/${id}/join`, { method: 'POST' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: boardKeys.list() })
+  })
+}
+
+export function useSetLinkAccess(boardId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (linkAccess: LinkAccess) => api<Board>(`/boards/${boardId}`, { method: 'PATCH', body: { linkAccess } }),
+    onSuccess: (board) => queryClient.setQueryData(boardKeys.detail(boardId), board)
+  })
+}
+
+export type InviteRole = Exclude<Role, 'owner'>
+
+export function useInvite(boardId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { email: string; role: InviteRole }) =>
+      api<Member>(`/boards/${boardId}/members`, { method: 'POST', body }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: boardKeys.members(boardId) })
+  })
+}
+
+export function useSetRole(boardId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ userId, role }: { userId: string; role: InviteRole }) =>
+      api<void>(`/boards/${boardId}/members/${userId}`, { method: 'PUT', body: { role } }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: boardKeys.members(boardId) })
+  })
+}
+
+/** Owners remove others. Anyone else can only remove themselves, which leaves the board. */
+export function useRemoveMember(boardId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (userId: string) => api<void>(`/boards/${boardId}/members/${userId}`, { method: 'DELETE' }),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: boardKeys.members(boardId) }),
+        queryClient.invalidateQueries({ queryKey: boardKeys.list() })
+      ])
   })
 }

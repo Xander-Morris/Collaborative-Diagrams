@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.collabdiagrams.auth.UserPrincipal;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -40,6 +41,9 @@ class BoardController {
 
 	/** Omitted fields are unchanged. The pattern rejects blank titles while still allowing null. */
 	record UpdateRequest(@Size(max = 120) @Pattern(regexp = "(?s).*\\S.*") String title, LinkAccess linkAccess) {
+	}
+
+	record InviteRequest(@NotBlank @Email @Size(max = 254) String email, @NotNull Role role) {
 	}
 
 	record RoleRequest(@NotNull Role role) {
@@ -82,6 +86,13 @@ class BoardController {
 	@GetMapping("/{id}/members")
 	List<Member> members(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID id) {
 		return boards.members(id, user.id());
+	}
+
+	@PostMapping("/{id}/members")
+	@ResponseStatus(HttpStatus.CREATED)
+	Member invite(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID id,
+			@Valid @RequestBody InviteRequest body) {
+		return boards.invite(id, user.id(), body.email(), body.role());
 	}
 
 	@PutMapping("/{id}/members/{memberId}")

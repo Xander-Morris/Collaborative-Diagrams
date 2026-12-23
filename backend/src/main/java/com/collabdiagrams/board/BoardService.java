@@ -3,8 +3,12 @@ package com.collabdiagrams.board;
 import java.util.List;
 import java.util.UUID;
 
+import com.collabdiagrams.auth.AuthService;
+import com.collabdiagrams.auth.GuestSignedIn;
+import com.collabdiagrams.auth.UserRepository;
 import com.collabdiagrams.web.ApiException;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,10 +18,13 @@ public class BoardService {
 
 	private final BoardRepository boards;
 
+	private final UserRepository users;
+
 	private final ApplicationEventPublisher events;
 
-	BoardService(BoardRepository boards, ApplicationEventPublisher events) {
+	BoardService(BoardRepository boards, UserRepository users, ApplicationEventPublisher events) {
 		this.boards = boards;
+		this.users = users;
 		this.events = events;
 	}
 
@@ -87,6 +94,26 @@ public class BoardService {
 	public List<Member> members(UUID boardId, UUID userId) {
 		require(boardId, userId, Role.VIEWER);
 		return boards.members(boardId);
+	}
+
+	/** Adds someone by the email they signed up with, or changes the role of someone already on the board. */
+	public Member invite(UUID boardId, UUID userId, String email, Role role) {
+		require(boardId, userId, Role.OWNER);
+		if (role == Role.OWNER) {
+			throw ApiException.badRequest("A board has exactly one owner");
+		}
+		var invited = users.findByEmail(AuthService.normalize(email))
+			.orElseThrow(() -> ApiException.notFound("Nobody has signed up with that email. Send them the link instead"));
+		if (!boards.invite(boardId, invited.id(), role)) {
+			throw ApiException.badRequest("You already own this board");
+		}
+		events.publishEvent(new AccessChanged(boardId));
+		return new Member(invited.id(), invited.displayName(), invited.color(), role);
+	}
+
+	@EventListener
+	public void onGuestSignedIn(GuestSignedIn event) {
+		boards.claim(event.guestId(), event.userId());
 	}
 
 	public void changeRole(UUID boardId, UUID userId, UUID memberId, Role role) {

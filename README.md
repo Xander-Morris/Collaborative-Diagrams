@@ -1,9 +1,11 @@
 # Collaborative Diagrams
 
-A web app that allows you to collaborate with others on the creation of system architecture diagrams.
+A web app that allows you to collaborate with others on the creation of diagrams/text with any combination of shapes/text.
+This app draws inspiration from Mural. 
 
-In progress. Guest sessions, boards, permissions, and live sync work today, on a plain canvas of boxes. The full editor
-is next.
+In progress. Accounts, guest sessions, boards, sharing, live sync, and an editor with text boxes, shapes, and connectors
+work today. See [docs/Editor.md](docs/Editor.md) for how the editor works, and [docs/Accounts.md](docs/Accounts.md) for
+accounts and sharing.
 
 - `backend/`: Java 25, Spring Boot, PostgreSQL
 - `frontend/`: TypeScript, React, Vite, Tailwind CSS, TanStack Query and Router

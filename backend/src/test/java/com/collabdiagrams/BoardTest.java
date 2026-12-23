@@ -107,6 +107,36 @@ class BoardTest extends IntegrationTest {
 	}
 
 	@Test
+	void ownersInviteByEmail() {
+		var ada = account("Ada");
+		var invited = owner.post(board + "/members", Map.of("email", ada.email().toUpperCase(), "role", "viewer"));
+		assertThat(invited.status()).isEqualTo(201);
+		assertThat(invited.text("displayName")).isEqualTo("Ada");
+		assertThat(ada.get(board).text("role")).isEqualTo("viewer");
+		assertThat(ada.get("/api/boards").body().get("items").size()).isEqualTo(1);
+
+		// Inviting again changes the role.
+		owner.post(board + "/members", Map.of("email", ada.email(), "role", "editor"));
+		assertThat(ada.get(board).text("role")).isEqualTo("editor");
+	}
+
+	@Test
+	void invitesAreForOwnersAndExistingAccounts() {
+		var ada = account("Ada");
+		var lin = account("Lin");
+		var board = "/api/boards/" + ada.createBoard("Plan");
+		assertThat(ada.post(board + "/members", Map.of("email", "nobody@example.com", "role", "editor")).status())
+			.isEqualTo(404);
+		assertThat(ada.post(board + "/members", Map.of("email", lin.email(), "role", "owner")).status()).isEqualTo(400);
+		assertThat(ada.post(board + "/members", Map.of("email", ada.email(), "role", "viewer")).status()).isEqualTo(400);
+		assertThat(ada.get(board).text("role")).isEqualTo("owner");
+
+		ada.post(board + "/members", Map.of("email", lin.email(), "role", "editor"));
+		assertThat(lin.post(board + "/members", Map.of("email", other.email(), "role", "editor")).status())
+			.isEqualTo(403);
+	}
+
+	@Test
 	void deletedBoardsAreGone() {
 		assertThat(owner.delete(board).status()).isEqualTo(204);
 		assertThat(owner.get(board).status()).isEqualTo(404);

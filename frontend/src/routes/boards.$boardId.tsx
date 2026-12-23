@@ -1,12 +1,19 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { ArrowLeft, Plus } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { ensureUser } from '@/src/api/auth'
-import { boardQuery } from '@/src/api/boards'
+import { boardQuery, useJoinBoard } from '@/src/api/boards'
 import { BoardCanvas } from '@/src/canvas/BoardCanvas'
-import { Button } from '@/src/components/ui/button'
+import { DrawingToolbar } from '@/src/canvas/DrawingToolbar'
+import { SettingsMenu } from '@/src/canvas/SettingsMenu'
+import { useToolbarPosition } from '@/src/canvas/toolbarPosition'
+import type { ToolDrag } from '@/src/canvas/toolDrag'
+import { SELECT, useToolShortcuts, type Tool } from '@/src/canvas/tools'
+import { AccountMenu } from '@/src/components/AccountMenu'
+import { ShareMenu } from '@/src/components/ShareMenu'
 import type { SyncState } from '@/src/sync/engine'
+import type { Change } from '@/src/sync/protocol'
 import { useBoardSync } from '@/src/sync/useBoardSync'
 
 export const Route = createFileRoute('/boards/$boardId')({
@@ -28,27 +35,25 @@ function Editor({ boardId }: { boardId: string }) {
   const { document, status, role, pending, submit } = useBoardSync(boardId, (_reason, message) => setNotice(message))
   const editable = (role ?? board.role) !== 'viewer' && status !== 'lost'
 
-  const addBox = () => {
-    setNotice(null)
-    const offset = (document.size % 10) * 30
-    submit([
-      {
-        type: 'create',
-        element: {
-          id: crypto.randomUUID(),
-          kind: 'node',
-          shape: 'service',
-          x: 80 + offset,
-          y: 80 + offset,
-          w: 160,
-          h: 80,
-          label: `Service ${document.size + 1}`,
-          color: 'slate',
-          z: 'a0'
-        }
-      }
-    ])
-  }
+  const isOwner = board.role === 'owner'
+  const { mutate: join } = useJoinBoard()
+  useEffect(() => {
+    if (!isOwner) join(boardId)
+  }, [isOwner, join, boardId])
+
+  const [toolbarPosition, setToolbarPosition] = useToolbarPosition()
+  const [chosenTool, setTool] = useState<Tool>(SELECT)
+  const [drag, setDrag] = useState<ToolDrag | null>(null)
+  const tool = editable ? chosenTool : SELECT
+  useToolShortcuts(editable, setTool)
+
+  const edit = useCallback(
+    (changes: Change[]) => {
+      setNotice(null)
+      submit(changes)
+    },
+    [submit]
+  )
 
   return (
     <div className="flex h-svh flex-col">
@@ -60,19 +65,28 @@ function Editor({ boardId }: { boardId: string }) {
         <p role="status" className="text-sm text-muted-foreground">
           {describe(status, pending)}
         </p>
-        {editable && (
-          <Button size="sm" className="ml-auto" onClick={addBox}>
-            <Plus /> Add service
-          </Button>
-        )}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {editable && <SettingsMenu toolbarPosition={toolbarPosition} onToolbarPositionChange={setToolbarPosition} />}
+          {status !== 'lost' && <ShareMenu board={board} />}
+          <AccountMenu />
+        </div>
       </header>
       {notice && (
         <p role="alert" className="border-b bg-card px-4 py-2 text-sm text-destructive">
           Your last change was undone. {notice}.
         </p>
       )}
-      <main className="min-h-0 flex-1">
-        <BoardCanvas document={document} editable={editable} submit={submit} />
+      <main className="relative min-h-0 flex-1">
+        <BoardCanvas
+          document={document}
+          editable={editable}
+          tool={tool}
+          setTool={setTool}
+          drag={drag}
+          onDragEnd={() => setDrag(null)}
+          submit={edit}
+        />
+        {editable && <DrawingToolbar tool={tool} setTool={setTool} onDragStart={setDrag} position={toolbarPosition} />}
       </main>
     </div>
   )
