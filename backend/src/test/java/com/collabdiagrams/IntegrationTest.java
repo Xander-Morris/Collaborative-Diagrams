@@ -10,7 +10,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * Runs the whole server against a real Postgres: the one at {@code TEST_DATABASE_URL} when set, otherwise a
  * Testcontainers instance. Tests create their own users and boards, so they never depend on a clean database.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+		useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
 public abstract class IntegrationTest {
 
 	@LocalServerPort
@@ -46,12 +47,6 @@ public abstract class IntegrationTest {
 	protected TestClient account(String name) {
 		var client = anonymous();
 		client.signUp(name);
-		return client;
-	}
-
-	protected TestClient guest(String name) {
-		var client = anonymous();
-		client.signInAsGuest(name);
 		return client;
 	}
 }

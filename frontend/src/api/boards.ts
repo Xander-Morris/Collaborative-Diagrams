@@ -17,7 +17,6 @@ export type Board = {
   role: Role
   createdAt: string
   updatedAt: string
-  expiresAt: string | null
 }
 export type Member = { userId: string; displayName: string; color: string; role: Role }
 export type BoardPage = { items: Board[]; nextCursor: string | null }

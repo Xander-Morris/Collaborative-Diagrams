@@ -39,8 +39,7 @@ export function DrawingToolbar({ tool, setTool, onDragStart, position }: Props) 
 
   const menu = (name: 'shapes' | 'connectors') => ({
     open: openMenu === name,
-    // When one menu replaces the other, the old one closing must not close the new one.
-    onOpenChange: (open: boolean) => setOpenMenu((current) => (open ? name : current === name ? null : current))
+    onOpenChange: (open: boolean) => setOpenMenu(open ? name : null)
   })
 
   /** Click to pick the tool, or drag it straight onto the canvas. */

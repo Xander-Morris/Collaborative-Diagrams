@@ -29,22 +29,24 @@ class Tickets {
 	record Ticket(UUID boardId, UUID userId) {
 	}
 
-	private final SecretKeySpec key;
+	/** Reset by every use, and shared, so {@link #sign} takes turns. */
+	private final Mac mac;
 
 	private final Clock clock;
 
 	@Autowired
-	Tickets(@Value("${app.ticket-secret}") String secret) {
+	Tickets(@Value("${app.ticket-secret}") String secret) throws GeneralSecurityException {
 		this(secret, Clock.systemUTC());
 	}
 
-	Tickets(String secret, Clock clock) {
+	Tickets(String secret, Clock clock) throws GeneralSecurityException {
 		var bytes = secret.getBytes(StandardCharsets.UTF_8);
 		if (bytes.length == 0) {
 			bytes = new byte[32];
 			new SecureRandom().nextBytes(bytes);
 		}
-		this.key = new SecretKeySpec(bytes, "HmacSHA256");
+		this.mac = Mac.getInstance("HmacSHA256");
+		mac.init(new SecretKeySpec(bytes, "HmacSHA256"));
 		this.clock = clock;
 	}
 
@@ -71,16 +73,9 @@ class Tickets {
 		return Optional.of(new Ticket(UUID.fromString(parts[0]), UUID.fromString(parts[1])));
 	}
 
-	private String sign(String payload) {
-		try {
-			var mac = Mac.getInstance("HmacSHA256");
-			mac.init(key);
-			return Base64.getUrlEncoder()
-				.withoutPadding()
-				.encodeToString(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
-		}
-		catch (GeneralSecurityException ex) {
-			throw new IllegalStateException(ex);
-		}
+	private synchronized String sign(String payload) {
+		return Base64.getUrlEncoder()
+			.withoutPadding()
+			.encodeToString(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
 	}
 }

@@ -13,11 +13,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class BoardRepository {
 
-	/** Expired boards are hidden at once, whenever cleanup gets round to deleting them. */
-	private static final String LIVE = "(b.expires_at IS NULL OR b.expires_at > now())";
-
 	private static final String COLUMNS = """
-			b.id, b.title, b.link_access, b.created_at, b.updated_at, b.expires_at, m.role
+			b.id, b.title, b.link_access, b.created_at, b.updated_at, m.role
 			""";
 
 	private final JdbcClient jdbc;
@@ -29,10 +26,7 @@ public class BoardRepository {
 	void insert(UUID id, UUID ownerId, String title) {
 		jdbc.sql("""
 				WITH new_board AS (
-				    INSERT INTO board (id, owner_id, title, expires_at)
-				    SELECT :id, u.id, :title, CASE WHEN u.github_id IS NULL AND u.email IS NULL THEN now() + interval '24 hours' END
-				    FROM app_user u WHERE u.id = :owner
-				    RETURNING id, owner_id
+				    INSERT INTO board (id, owner_id, title) VALUES (:id, :owner, :title) RETURNING id, owner_id
 				)
 				INSERT INTO board_member (board_id, user_id, role) SELECT id, owner_id, 'owner' FROM new_board
 				""").param("id", id).param("owner", ownerId).param("title", title).update();
@@ -42,15 +36,15 @@ public class BoardRepository {
 	public Optional<Board> find(UUID id, UUID userId) {
 		return jdbc.sql("SELECT " + COLUMNS + """
 				FROM board b LEFT JOIN board_member m ON m.board_id = b.id AND m.user_id = :user
-				WHERE b.id = :id AND (m.role IS NOT NULL OR b.link_access <> 'none') AND
-				""" + LIVE).param("id", id).param("user", userId).query(BoardRepository::board).optional();
+				WHERE b.id = :id AND (m.role IS NOT NULL OR b.link_access <> 'none')
+				""").param("id", id).param("user", userId).query(BoardRepository::board).optional();
 	}
 
 	List<Board> listForMember(UUID userId, BoardCursor after, int limit) {
 		var query = jdbc.sql("SELECT " + COLUMNS + """
 				FROM board_member m JOIN board b ON b.id = m.board_id
-				WHERE m.user_id = :user AND
-				""" + LIVE + (after == null ? "" : " AND (b.updated_at, b.id) < (:updatedAt, :id)")
+				WHERE m.user_id = :user
+				""" + (after == null ? "" : " AND (b.updated_at, b.id) < (:updatedAt, :id)")
 				+ " ORDER BY b.updated_at DESC, b.id DESC LIMIT :limit").param("user", userId).param("limit", limit);
 		if (after != null) {
 			query = query.param("updatedAt", after.updatedAt()).param("id", after.id());
@@ -86,31 +80,6 @@ public class BoardRepository {
 				ON CONFLICT (board_id, user_id) DO UPDATE SET role = excluded.role
 				WHERE board_member.role <> 'owner'
 				""").param("board", boardId).param("user", userId).param("role", role.value()).update() == 1;
-	}
-
-	/** Gives an account everything a guest owned or had joined. The boards no longer expire. */
-	void claim(UUID guestId, UUID userId) {
-		jdbc.sql("UPDATE board SET owner_id = :user, expires_at = NULL WHERE owner_id = :guest")
-			.param("guest", guestId)
-			.param("user", userId)
-			.update();
-		if (guestId.equals(userId)) {
-			return;
-		}
-		// Where both are members, the stronger role wins.
-		jdbc.sql("""
-				DELETE FROM board_member mine USING board_member theirs
-				WHERE mine.user_id = :user AND theirs.user_id = :guest AND mine.board_id = theirs.board_id
-				  AND (theirs.role = 'owner' OR mine.role = 'viewer')
-				""").param("guest", guestId).param("user", userId).update();
-		jdbc.sql("""
-				DELETE FROM board_member theirs USING board_member mine
-				WHERE mine.user_id = :user AND theirs.user_id = :guest AND mine.board_id = theirs.board_id
-				""").param("guest", guestId).param("user", userId).update();
-		jdbc.sql("UPDATE board_member SET user_id = :user WHERE user_id = :guest")
-			.param("guest", guestId)
-			.param("user", userId)
-			.update();
 	}
 
 	List<Member> members(UUID boardId) {
@@ -165,7 +134,6 @@ public class BoardRepository {
 		// Whichever is stronger: a viewer opening an editor link can edit.
 		var role = access.role().filter(r -> memberRole == null || r.atLeast(memberRole)).orElse(memberRole);
 		return new Board(rs.getObject("id", UUID.class), rs.getString("title"), access, role,
-				rs.getObject("created_at", OffsetDateTime.class), rs.getObject("updated_at", OffsetDateTime.class),
-				rs.getObject("expires_at", OffsetDateTime.class));
+				rs.getObject("created_at", OffsetDateTime.class), rs.getObject("updated_at", OffsetDateTime.class));
 	}
 }

@@ -1,34 +1,13 @@
 import { Popover } from '@base-ui/react/popover'
-import { useQuery } from '@tanstack/react-query'
-import { Link, useLocation } from '@tanstack/react-router'
-import { meQuery, useLogOut } from '@/src/api/auth'
+import { useLogOut, useMe } from '@/src/api/auth'
 import { Avatar } from './Avatar'
 import { ErrorNote } from './ErrorNote'
-import { Button, buttonVariants } from './ui/button'
+import { Button } from './ui/button'
 
-/** Log in and sign up for guests, or who is logged in and a way out. */
+/** Who is logged in, and a way out. */
 export function AccountMenu() {
-  const { data: me } = useQuery(meQuery)
-  const { pathname } = useLocation()
+  const me = useMe()
   const logOut = useLogOut()
-  if (!me) return null
-
-  if (me.guest) {
-    return (
-      <>
-        <Link to="/login" search={{ redirect: pathname }} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-          Log in
-        </Link>
-        <Link
-          to="/signup"
-          search={{ redirect: pathname }}
-          className={buttonVariants({ variant: 'outline', size: 'sm' })}
-        >
-          Sign up
-        </Link>
-      </>
-    )
-  }
   return (
     <Popover.Root>
       <Popover.Trigger

@@ -3,7 +3,10 @@ package com.collabdiagrams.sync;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -35,26 +38,29 @@ class SyncHandler extends TextWebSocketHandler {
 
 	private final JsonMapper json;
 
+	private final Duration helloTimeout;
+
+	@Autowired
 	SyncHandler(RoomManager rooms, Tickets tickets, Messages messages, JsonMapper json) {
+		this(rooms, tickets, messages, json, HELLO_TIMEOUT);
+	}
+
+	SyncHandler(RoomManager rooms, Tickets tickets, Messages messages, JsonMapper json, Duration helloTimeout) {
 		this.rooms = rooms;
 		this.tickets = tickets;
 		this.messages = messages;
 		this.json = json;
+		this.helloTimeout = helloTimeout;
 	}
 
 	@Override
 	public void afterConnectionEstablished(WebSocketSession session) {
-		Thread.startVirtualThread(() -> {
-			try {
-				Thread.sleep(HELLO_TIMEOUT);
-			}
-			catch (InterruptedException ex) {
-				return;
-			}
-			if (session.isOpen() && connection(session) == null) {
-				close(session, UNAUTHORIZED);
-			}
-		});
+		CompletableFuture.delayedExecutor(helloTimeout.toMillis(), TimeUnit.MILLISECONDS, Thread::startVirtualThread)
+			.execute(() -> {
+				if (session.isOpen() && connection(session) == null) {
+					close(session, UNAUTHORIZED);
+				}
+			});
 	}
 
 	@Override

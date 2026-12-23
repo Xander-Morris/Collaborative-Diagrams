@@ -1,36 +1,11 @@
 import * as fc from 'fast-check'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { AccessLostError, SyncEngine } from '@/src/sync/engine'
-import type { Change, ConnectorElement, NodeElement } from '@/src/sync/protocol'
+import { connector, create, move, node, remove } from '../elements'
 import { FakeServer } from './fake-server'
 
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
-
-const node = (id: string, label = id): NodeElement => ({
-  id,
-  kind: 'node',
-  shape: 'service',
-  x: 0,
-  y: 0,
-  w: 160,
-  h: 80,
-  label,
-  color: 'slate',
-  z: 'a0'
-})
-const connector = (id: string, from: string, to: string): ConnectorElement => ({
-  id,
-  kind: 'connector',
-  from,
-  to,
-  label: '',
-  style: 'solid',
-  z: 'a1'
-})
-const create = (element: NodeElement | ConnectorElement): Change => ({ type: 'create', element })
-const move = (id: string, x: number): Change => ({ type: 'update', id, props: { x } })
-const remove = (id: string): Change => ({ type: 'delete', id })
 
 /** Lets `connect` promises settle without moving the clock. */
 const settle = () => vi.advanceTimersByTimeAsync(0)
@@ -227,6 +202,115 @@ test('unrelated elements keep their identity, so views can skip them', async () 
   engine.submit([move('n', 5)])
   server.flush()
   expect(engine.getState().document.get('m')).toBe(before)
+})
+
+test('nothing happens for an empty edit, or when starting twice', async () => {
+  const server = new FakeServer()
+  const { engine } = await join(server)
+  engine.submit([])
+  engine.start()
+  await settle()
+  expect(engine.getState().pending).toBe(0)
+  expect(server.links).toHaveLength(1)
+})
+
+test('an operation that overtakes the welcome is not applied twice', async () => {
+  const server = new FakeServer()
+  const other = await join(server)
+  const engine = new SyncEngine({ connect: server.connect })
+  engine.start()
+  await settle()
+  const link = server.links[1]
+  other.engine.submit([create(node('n'))])
+  other.link.deliverUp()
+  link.reply({ type: 'committed', ...server.log[0] })
+  link.deliverDown()
+  server.flush()
+  expect([...engine.getState().document.keys()]).toEqual(['n'])
+  other.engine.submit([move('n', 3)])
+  server.flush()
+  expect(engine.getState().document.get('n')).toMatchObject({ x: 3 })
+})
+
+test('stopping and starting again picks up where it left off', async () => {
+  const server = new FakeServer()
+  const { engine } = await join(server)
+  engine.submit([create(node('n'))])
+  server.flush()
+  engine.stop()
+  expect(engine.getState()).toMatchObject({ status: 'stopped', pending: 0 })
+  engine.start()
+  expect(engine.getState().status).toBe('offline')
+  await settle()
+  expect(server.links[0].up).toEqual([{ type: 'hello', ticket: 'ticket', lastSeq: 1 }])
+  server.flush()
+  expect(engine.getState().status).toBe('live')
+  expect(engine.getState().document.has('n')).toBe(true)
+})
+
+test('a board that was lost stays lost', async () => {
+  const server = new FakeServer()
+  const { engine, link } = await join(server)
+  link.drop({ code: 4404 })
+  engine.stop()
+  engine.start()
+  await settle()
+  expect(engine.getState().status).toBe('lost')
+  expect(server.links).toHaveLength(0)
+})
+
+test('a failed connection that was given up on is ignored', async () => {
+  let fail: (error: Error) => void = () => {}
+  const engine = new SyncEngine({ connect: () => new Promise((_, reject) => (fail = reject)) })
+  engine.start()
+  engine.stop()
+  fail(new AccessLostError('Board not found'))
+  await settle()
+  expect(engine.getState().status).toBe('stopped')
+})
+
+test('messages and closes from a replaced connection are ignored', async () => {
+  const server = new FakeServer()
+  const { engine, link } = await join(server)
+  engine.stop()
+  link.onmessage?.(new MessageEvent('message', { data: '{"type":"committed","seq":1,"opId":"x","changes":[]}' }))
+  link.onclose?.(new CloseEvent('close', { code: 4404 }))
+  expect(engine.getState().status).toBe('stopped')
+})
+
+test('an edit to something already deleted is dropped quietly', async () => {
+  const server = new FakeServer()
+  const onRejected = vi.fn()
+  const { engine, link } = await join(server, onRejected)
+  engine.submit([move('gone', 1)])
+  const { opId } = link.up[0] as { opId: string }
+  link.up = []
+  link.reply({ type: 'rejected', opId, reason: 'stale', message: 'Already deleted' })
+  server.flush()
+  expect(engine.getState().pending).toBe(0)
+  expect(onRejected).not.toHaveBeenCalled()
+})
+
+test('pointers are sent only while connected, and people vanish with the connection', async () => {
+  const server = new FakeServer()
+  const person = { displayName: 'X', color: '#000', role: 'editor' } as const
+  const engines = ['ada', 'lin'].map((userId) => {
+    server.members.set(userId, { ...person, userId })
+    return new SyncEngine({ connect: async () => ({ ...(await server.connect()), ticket: userId }) })
+  })
+  const [a, b] = engines
+  engines.forEach((engine) => engine.start())
+  a.sendPresence({ cursor: { x: 0, y: 0 }, drag: [] })
+  await settle()
+  server.flush()
+  expect(b.presence.getCursors()).toEqual([])
+  a.sendPresence({ cursor: { x: 5, y: 6 }, drag: [] })
+  server.flush()
+  expect(b.presence.getCursors()).toMatchObject([{ x: 5, y: 6, person: { userId: 'ada' } }])
+  b.stop()
+  expect(b.presence.getPeople()).toEqual([])
+  server.flush()
+  expect(a.presence.getPeople()).toEqual([])
 })
 
 test('clients converge under any interleaving, delay, and disconnection', async () => {

@@ -13,8 +13,7 @@ import org.springframework.stereotype.Repository;
 public class UserRepository {
 
 	private static final String SELECT = """
-			SELECT id, display_name, color, email, password_hash, github_id IS NULL AND email IS NULL AS guest
-			FROM app_user
+			SELECT id, display_name, color, email, password_hash FROM app_user
 			""";
 
 	private final JdbcClient jdbc;
@@ -26,23 +25,15 @@ public class UserRepository {
 	record Login(User user, String passwordHash) {
 	}
 
-	public void insertGuest(UUID id, String displayName, String color) {
-		jdbc.sql("INSERT INTO app_user (id, display_name, color) VALUES (:id, :name, :color)")
-			.param("id", id)
-			.param("name", displayName)
-			.param("color", color)
-			.update();
-	}
-
-	/** Turns a guest into an account that logs in with a password. */
-	void addLogin(UUID guestId, String displayName, String email, String passwordHash) {
+	void insert(User user, String passwordHash) {
 		jdbc.sql("""
-				UPDATE app_user SET display_name = :name, email = :email, password_hash = :hash
-				WHERE id = :id AND email IS NULL
+				INSERT INTO app_user (id, display_name, color, email, password_hash)
+				VALUES (:id, :name, :color, :email, :hash)
 				""")
-			.param("id", guestId)
-			.param("name", displayName)
-			.param("email", email)
+			.param("id", user.id())
+			.param("name", user.displayName())
+			.param("color", user.color())
+			.param("email", user.email())
 			.param("hash", passwordHash)
 			.update();
 	}
@@ -64,6 +55,6 @@ public class UserRepository {
 
 	private static User user(ResultSet rs, int row) throws SQLException {
 		return new User(rs.getObject("id", UUID.class), rs.getString("display_name"), rs.getString("color"),
-				rs.getString("email"), rs.getBoolean("guest"));
+				rs.getString("email"));
 	}
 }

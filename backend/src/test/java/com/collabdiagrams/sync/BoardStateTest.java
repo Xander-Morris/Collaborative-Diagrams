@@ -16,6 +16,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 import static com.collabdiagrams.sync.Elements.connector;
 import static com.collabdiagrams.sync.Elements.create;
+import static com.collabdiagrams.sync.Elements.delete;
 import static com.collabdiagrams.sync.Elements.node;
 import static com.collabdiagrams.sync.Elements.update;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -55,6 +56,11 @@ class BoardStateTest {
 	void malformedElementsAreInvalid() {
 		var bad = Map.<String, Object>of("kind", "blob", "shape", "star", "x", "1", "y", 1e9, "w", 0, "h", -5, "label",
 				"nul\0", "color", "#ff0000", "z", "");
+		assertInvalid(List.of(create(with("a", "id", "not an id"))));
+		assertInvalid(List.of(create(with("a", "label", 5))));
+		assertInvalid(List.of(create(with("a", "label", "x".repeat(501)))));
+		assertInvalid(List.of(create(with("a", "shape", 5))));
+		assertInvalid(List.of(create(with("a", "color", 5))));
 		bad.forEach((prop, value) -> {
 			var element = new HashMap<>(node("a"));
 			element.put(prop, value);
@@ -72,7 +78,8 @@ class BoardStateTest {
 	void updatesCannotChangeIdentityOrBreakConnectors() {
 		var base = List.of(create(node("a")), create(node("b")), create(connector("ab", "a", "b")));
 		for (var change : List.of(update("a", "id", "z"), update("a", "kind", "connector"), update("a", "from", "b"),
-				update("ab", "to", "a"), update("ab", "to", "ab"))) {
+				update("ab", "to", "a"), update("ab", "to", "ab"), update("ab", "from", "ab"),
+				Map.<String, Object>of("type", "update", "id", "a", "props", Map.of()))) {
 			assertInvalid(Stream.concat(base.stream(), Stream.of(change)).toList());
 		}
 	}
@@ -80,10 +87,35 @@ class BoardStateTest {
 	@Test
 	void malformedChangesAreInvalid() {
 		for (var changes : List.of("{}", "[]", "[1]", "[{\"type\":\"explode\"}]", "[{\"type\":\"update\",\"id\":\"a\"}]",
-				"[{\"type\":\"delete\"}]")) {
+				"[{\"type\":\"delete\"}]", "[{\"type\":\"delete\",\"id\":5}]",
+				"[" + "{\"type\":\"delete\",\"id\":\"a\"},".repeat(1000) + "{\"type\":\"delete\",\"id\":\"a\"}]")) {
 			var rejection = catchThrowableOfType(OpRejected.class, () -> Change.parse(JSON.readTree(changes)));
 			assertThat(rejection.reason).isEqualTo(Reason.INVALID);
 		}
+	}
+
+	@Test
+	void aFullBoardTakesNoMoreElementsButCanStillBeEdited() {
+		var state = new BoardState();
+		for (int i = 0; i < BoardState.MAX_ELEMENTS; i++) {
+			state.apply(Change.parse(JSON.valueToTree(List.of(create(node("n" + i))))));
+		}
+		var full = catchThrowableOfType(OpRejected.class,
+				() -> state.resolve(Change.parse(JSON.valueToTree(List.of(create(node("more")))))));
+		assertThat(full.reason).isEqualTo(Reason.CONFLICT);
+		// Making room in the same operation is fine.
+		assertThat(state.resolve(Change.parse(JSON.valueToTree(List.of(delete("n0"), create(node("more")))))))
+			.hasSize(2);
+
+		// Boards filled under a higher limit keep working.
+		state.apply(Change.parse(JSON.valueToTree(List.of(create(node("over"))))));
+		assertThat(state.resolve(Change.parse(JSON.valueToTree(List.of(update("n0", "x", 5)))))).hasSize(1);
+	}
+
+	private static Map<String, Object> with(String id, String prop, Object value) {
+		var element = new HashMap<>(node(id));
+		element.put(prop, value);
+		return element;
 	}
 
 	private static void assertInvalid(List<Map<String, Object>> changes) {

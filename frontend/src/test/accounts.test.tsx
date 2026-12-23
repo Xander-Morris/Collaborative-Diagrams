@@ -1,39 +1,53 @@
-import { QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { render, screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { redirectSearch } from '@/src/lib/redirect'
-import { createAppRouter, createQueryClient } from '@/src/router'
+import { ada, board, boardList, openApp, signedIn, signedOut } from './app'
 import { server } from './server'
 
-const guest = { id: 'g1', displayName: 'Guest 1234', color: '#3e63dd', email: null, guest: true }
-const ada = { id: 'u1', displayName: 'Ada', color: '#3e63dd', email: 'ada@example.com', guest: false }
+test('a signed-out visitor is asked to sign up or log in', async () => {
+  server.use(signedOut)
+  openApp('/')
+  expect(await screen.findByRole('link', { name: 'Sign up' })).toHaveAttribute('href', '/signup')
+  expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/login')
+  expect(screen.queryByText(/guest/i)).toBeNull()
+})
 
-function open(path: string) {
-  const queryClient = createQueryClient()
-  const router = createAppRouter(queryClient, createMemoryHistory({ initialEntries: [path] }))
-  render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
+test('someone who is remembered goes straight to their boards', async () => {
+  server.use(signedIn, boardList())
+  const { router } = openApp('/')
+  expect(await screen.findByText('Signed in as Ada')).toBeVisible()
+  expect(router.state.location.pathname).toBe('/boards')
+})
+
+test.each(['/boards', '/boards/b1'])('%s asks a signed-out visitor to log in, then returns there', async (path) => {
+  server.use(
+    signedOut,
+    boardList(),
+    http.get('/api/boards/b1', () => HttpResponse.json(board('b1', 'Payments'))),
+    http.post('/api/auth/login', () => HttpResponse.json(ada))
   )
-  return router
-}
+  const { router } = openApp(path)
+  await userEvent.type(await screen.findByLabelText('Email'), 'ada@example.com')
+  expect(router.state.location.pathname).toBe('/login')
+  await userEvent.type(screen.getByLabelText('Password'), 'correct horse')
+  await userEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe(path))
+})
 
 test('a failed login explains itself, and a good one shows the account', async () => {
   let attempts = 0
   server.use(
-    http.get('/api/me', () => HttpResponse.json(guest)),
-    http.get('/api/boards', () => HttpResponse.json({ items: [], nextCursor: null })),
+    signedOut,
+    boardList(),
     http.post('/api/auth/login', () =>
       attempts++ === 0
         ? HttpResponse.json({ detail: 'Wrong email or password' }, { status: 401 })
         : HttpResponse.json(ada)
     )
   )
-  const router = open('/login')
+  const { router } = openApp('/login')
   await userEvent.type(await screen.findByLabelText('Email'), 'ada@example.com')
   await userEvent.type(screen.getByLabelText('Password'), 'correct horse')
   await userEvent.click(screen.getByRole('button', { name: 'Log in' }))
@@ -44,13 +58,54 @@ test('a failed login explains itself, and a good one shows the account', async (
   expect(router.state.location.pathname).toBe('/boards')
 })
 
-test('someone with an account skips the login page', async () => {
+test('signing up creates the account, echoing the CSRF cookie', async () => {
+  document.cookie = 'XSRF-TOKEN=token-1'
+  let csrf: string | null = null
+  let sent: unknown
   server.use(
-    http.get('/api/me', () => HttpResponse.json(ada)),
-    http.get('/api/boards', () => HttpResponse.json({ items: [], nextCursor: null }))
+    signedOut,
+    boardList(),
+    http.post('/api/auth/signup', async ({ request }) => {
+      csrf = request.headers.get('X-XSRF-TOKEN')
+      sent = await request.json()
+      return HttpResponse.json(ada, { status: 201 })
+    })
   )
-  open('/login')
+  openApp('/signup')
+  await userEvent.type(await screen.findByLabelText('Name'), 'Ada')
+  await userEvent.type(screen.getByLabelText('Email'), 'ada@example.com')
+  await userEvent.type(screen.getByLabelText('Password'), 'correct horse')
+  await userEvent.click(screen.getByRole('button', { name: 'Sign up' }))
   expect(await screen.findByText('Signed in as Ada')).toBeVisible()
+  expect(csrf).toBe('token-1')
+  expect(sent).toEqual({ displayName: 'Ada', email: 'ada@example.com', password: 'correct horse' })
+})
+
+test.each(['/login', '/signup'])('someone who is logged in skips %s', async (path) => {
+  server.use(
+    signedIn,
+    boardList(),
+    http.get('/api/boards/b1', () => HttpResponse.json(board('b1', 'Payments')))
+  )
+  openApp(path)
+  expect(await screen.findByText('Signed in as Ada')).toBeVisible()
+  const { router } = openApp(`${path}?redirect=/boards/b1`)
+  await waitFor(() => expect(router.state.location.pathname).toBe('/boards/b1'))
+})
+
+test('logging out reloads the site, so nothing private stays in memory', async () => {
+  const assign = vi.fn()
+  vi.stubGlobal('location', { ...window.location, origin: window.location.origin, assign })
+  server.use(
+    signedIn,
+    boardList(),
+    http.post('/api/auth/logout', () => new HttpResponse(null, { status: 204 }))
+  )
+  openApp('/boards')
+  await userEvent.click(await screen.findByRole('button', { name: 'Account' }))
+  expect(await screen.findByText('ada@example.com')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Log out' }))
+  await waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
 })
 
 test('redirects stay on this site', () => {

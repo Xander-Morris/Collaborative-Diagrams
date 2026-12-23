@@ -27,6 +27,48 @@ test('a moving pointer leaves the board alone', () => {
   expect(store.getFrames()).toBe(frames)
 })
 
+test('clearing tells listeners once, and only if someone was here', () => {
+  const store = new PresenceStore()
+  const listener = vi.fn()
+  const unsubscribe = store.subscribe(listener)
+  store.clear()
+  expect(listener).not.toHaveBeenCalled()
+  store.receive({ type: 'people', people: [lin, { ...lin, connectionId: 'c2' }] })
+  store.receive({ type: 'presence', from: 'c1', cursor: null, drag: [frame] })
+  store.receive({ type: 'people', people: [lin] })
+  expect(store.getFrames().size).toBe(1)
+  store.clear()
+  expect(store.getPeople()).toEqual([])
+  expect(store.getFrames().size).toBe(0)
+  expect(listener).toHaveBeenCalledTimes(4)
+  unsubscribe()
+  store.receive({ type: 'people', people: [lin] })
+  expect(listener).toHaveBeenCalledTimes(4)
+})
+
+test('the end of a drag and leaving the canvas are reported once', () => {
+  const sent: PresenceUpdate[] = []
+  const reporter = new PresenceReporter((presence) => sent.push(presence))
+  reporter.cursor(null)
+  expect(sent).toEqual([])
+  for (const step of [
+    () => reporter.drag(Array.from({ length: 300 }, () => frame)),
+    () => reporter.drag([]),
+    () => reporter.cursor({ x: 1, y: 1 }),
+    () => reporter.cursor(null),
+    () => reporter.cursor(null)
+  ]) {
+    step()
+    vi.advanceTimersByTime(100)
+  }
+  expect(sent.map(({ cursor, drag }) => [cursor, drag.length])).toEqual([
+    [null, 200],
+    [null, 0],
+    [{ x: 1, y: 1 }, 0],
+    [null, 0]
+  ])
+})
+
 test('reports are spaced out, and the last one always goes', () => {
   const sent: PresenceUpdate[] = []
   const reporter = new PresenceReporter((presence) => sent.push(presence))

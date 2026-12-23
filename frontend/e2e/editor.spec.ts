@@ -1,11 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { signUp } from './account'
 
 const shape = (page: Page, name: string) => page.getByRole('group', { name, exact: true })
 const connectors = (page: Page) => page.locator('.react-flow__edge')
 const saved = (page: Page) => expect(page.getByRole('status')).toHaveText('Saved')
 
 async function newBoard(page: Page) {
-  await page.goto('/boards')
+  await signUp(page)
   await page.getByRole('button', { name: 'New board' }).click()
   await saved(page)
 }
@@ -209,4 +210,18 @@ test('double-clicking empty canvas starts a text box there', async ({ page }) =>
   await page.keyboard.press('Escape')
   await expect(shape(page, 'Text box: Changed')).toBeVisible()
   await expect(page.locator('.react-flow__node')).toHaveCount(1)
+})
+
+test('one toolbar menu replaces the other, by mouse and by keyboard', async ({ page }) => {
+  await newBoard(page)
+  const items = page.getByRole('menuitem')
+  await page.getByRole('button', { name: 'Shapes' }).click()
+  await expect(items).toHaveCount(8)
+  await page.getByRole('button', { name: 'Connectors' }).click()
+  await expect(items).toHaveCount(2)
+  await page.keyboard.press('Escape')
+  await expect(items).toHaveCount(0)
+  await page.getByRole('button', { name: 'Connectors' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(items).toHaveCount(2)
 })

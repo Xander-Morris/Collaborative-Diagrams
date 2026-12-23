@@ -7,7 +7,7 @@ export const Route = createFileRoute('/login')({
   validateSearch: redirectSearch,
   beforeLoad: async ({ context: { queryClient }, search }) => {
     const me = await queryClient.ensureQueryData(meQuery)
-    if (me && !me.guest) throw redirect({ href: search.redirect ?? '/boards' })
+    if (me) throw redirect({ href: search.redirect ?? '/boards' })
   },
   component: LogIn
 })

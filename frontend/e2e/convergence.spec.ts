@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { SyncEngine, type Socket } from '../src/sync/engine'
 import type { Change } from '../src/sync/protocol'
+import { PASSWORD } from './account'
 
 // The real client engine against the real server, with random edits and dropped connections. No browser involved.
 // Repeat a failure with: SYNC_SEED=<seed> npm run e2e -- convergence
@@ -17,7 +19,7 @@ function randomFrom(seed: number) {
   }
 }
 
-async function guest() {
+async function account() {
   const cookies = new Map<string, string>()
   const request = async (method: string, path: string, body?: unknown) => {
     const response = await fetch(API + path, {
@@ -36,7 +38,8 @@ async function guest() {
     return response.json()
   }
   await request('GET', '/api/me').catch(() => null) // Sets the CSRF cookie. The 401 has no body.
-  await request('POST', '/api/auth/guest', {})
+  const email = `${randomUUID()}@example.com`
+  await request('POST', '/api/auth/signup', { displayName: 'Ada', email, password: PASSWORD })
   return request
 }
 
@@ -45,7 +48,7 @@ test('real clients and server converge', async () => {
   const seed = Number(process.env.SYNC_SEED ?? Date.now() % 1_000_000)
   const random = randomFrom(seed)
   const pick = <T>(items: T[]) => items[Math.floor(random() * items.length)]
-  const request = await guest()
+  const request = await account()
   const { id: board } = await request('POST', '/api/boards', { title: 'Convergence' })
 
   const clients = Array.from({ length: 5 }, () => {

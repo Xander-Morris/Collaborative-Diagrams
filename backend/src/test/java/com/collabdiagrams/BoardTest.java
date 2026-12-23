@@ -3,6 +3,7 @@ package com.collabdiagrams;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,8 +20,8 @@ class BoardTest extends IntegrationTest {
 
 	@BeforeEach
 	void createBoard() {
-		owner = guest("Owner");
-		other = guest("Other");
+		owner = account("Owner");
+		other = account("Other");
 		board = "/api/boards/" + owner.createBoard("Checkout service");
 	}
 
@@ -29,11 +30,12 @@ class BoardTest extends IntegrationTest {
 	}
 
 	@Test
-	void creatorOwnsTheBoardAndGuestBoardsExpire() {
+	void creatorOwnsTheBoard() {
 		var body = owner.get(board);
 		assertThat(body.text("role")).isEqualTo("owner");
 		assertThat(body.text("linkAccess")).isEqualTo("none");
-		assertThat(body.body().get("expiresAt").isNull()).isFalse();
+		// Boards last until someone deletes them.
+		assertThat(body.body().has("expiresAt")).isFalse();
 	}
 
 	@Test
@@ -81,6 +83,13 @@ class BoardTest extends IntegrationTest {
 	}
 
 	@Test
+	void theOwnerStaysTheOwnerAfterOpeningTheirOwnLink() {
+		share("viewer");
+		assertThat(owner.post(board + "/join", null).text("role")).isEqualTo("owner");
+		assertThat(owner.get(board + "/members").body().size()).isEqualTo(1);
+	}
+
+	@Test
 	void ownerManagesMembers() {
 		share("editor");
 		other.post(board + "/join", null);
@@ -90,6 +99,7 @@ class BoardTest extends IntegrationTest {
 
 		assertThat(other.put(member, Map.of("role", "editor")).status()).isEqualTo(403);
 		assertThat(owner.put(member, Map.of("role", "owner")).status()).isEqualTo(400);
+		assertThat(owner.put(board + "/members/" + UUID.randomUUID(), Map.of("role", "viewer")).status()).isEqualTo(404);
 		assertThat(owner.put(member, Map.of("role", "viewer")).status()).isEqualTo(204);
 		assertThat(other.get(board).text("role")).isEqualTo("viewer");
 

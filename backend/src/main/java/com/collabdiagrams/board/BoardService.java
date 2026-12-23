@@ -4,11 +4,9 @@ import java.util.List;
 import java.util.UUID;
 
 import com.collabdiagrams.auth.AuthService;
-import com.collabdiagrams.auth.GuestSignedIn;
 import com.collabdiagrams.auth.UserRepository;
 import com.collabdiagrams.web.ApiException;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -109,11 +107,6 @@ public class BoardService {
 		}
 		events.publishEvent(new AccessChanged(boardId));
 		return new Member(invited.id(), invited.displayName(), invited.color(), role);
-	}
-
-	@EventListener
-	public void onGuestSignedIn(GuestSignedIn event) {
-		boards.claim(event.guestId(), event.userId());
 	}
 
 	public void changeRole(UUID boardId, UUID userId, UUID memberId, Role role) {

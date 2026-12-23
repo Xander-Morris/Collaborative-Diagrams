@@ -11,11 +11,7 @@ type CanvasActions = {
   resize: (id: string, frame: { x: number; y: number; width: number; height: number }) => void
 }
 
-export const CanvasContext = createContext<CanvasActions>({
-  editing: null,
-  resizable: false,
-  finishEditing: () => {},
-  resize: () => {}
-})
+/** Provided by `BoardCanvas`, which draws everything that uses it. */
+export const CanvasContext = createContext<CanvasActions | null>(null)
 
-export const useCanvas = () => use(CanvasContext)
+export const useCanvas = (): CanvasActions => use(CanvasContext)!

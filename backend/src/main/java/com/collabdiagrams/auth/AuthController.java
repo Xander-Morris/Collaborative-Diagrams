@@ -1,7 +1,5 @@
 package com.collabdiagrams.auth;
 
-import java.util.UUID;
-
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -15,6 +13,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.session.web.http.CookieSerializer;
+import org.springframework.session.web.http.CookieSerializer.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -33,13 +33,14 @@ class AuthController {
 
 	private final SecurityContextRepository contexts;
 
-	AuthController(AuthService auth, UserRepository users, SecurityContextRepository contexts) {
+	private final CookieSerializer cookies;
+
+	AuthController(AuthService auth, UserRepository users, SecurityContextRepository contexts,
+			CookieSerializer cookies) {
 		this.auth = auth;
 		this.users = users;
 		this.contexts = contexts;
-	}
-
-	record GuestRequest(@Size(max = 60) String displayName) {
+		this.cookies = cookies;
 	}
 
 	record SignUpRequest(@NotBlank @Size(max = 60) String displayName, @NotBlank @Email @Size(max = 254) String email,
@@ -49,33 +50,26 @@ class AuthController {
 	record LogInRequest(@NotNull @Size(max = 254) String email, @NotNull @Size(max = 72) String password) {
 	}
 
+	/** The app asks this whenever it opens, which is what keeps people logged in. */
 	@GetMapping("/me")
-	User me(@AuthenticationPrincipal UserPrincipal principal) {
-		return users.find(principal.id()).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-	}
-
-	@PostMapping("/auth/guest")
-	@ResponseStatus(HttpStatus.CREATED)
-	User guest(@Valid @RequestBody GuestRequest body, @AuthenticationPrincipal UserPrincipal current,
-			HttpServletRequest request, HttpServletResponse response) {
-		return signIn(auth.guest(id(current), body.displayName()), request, response);
+	User me(@AuthenticationPrincipal UserPrincipal principal, HttpServletRequest request,
+			HttpServletResponse response) {
+		var user = users.find(principal.id())
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+		// Using a session extends it in the database, but the browser counts down from when it last got the cookie.
+		cookies.writeCookieValue(new CookieValue(request, response, request.getSession().getId()));
+		return user;
 	}
 
 	@PostMapping("/auth/signup")
 	@ResponseStatus(HttpStatus.CREATED)
-	User signUp(@Valid @RequestBody SignUpRequest body, @AuthenticationPrincipal UserPrincipal current,
-			HttpServletRequest request, HttpServletResponse response) {
-		return signIn(auth.signUp(id(current), body.displayName(), body.email(), body.password()), request, response);
+	User signUp(@Valid @RequestBody SignUpRequest body, HttpServletRequest request, HttpServletResponse response) {
+		return signIn(auth.signUp(body.displayName(), body.email(), body.password()), request, response);
 	}
 
 	@PostMapping("/auth/login")
-	User logIn(@Valid @RequestBody LogInRequest body, @AuthenticationPrincipal UserPrincipal current,
-			HttpServletRequest request, HttpServletResponse response) {
-		return signIn(auth.logIn(id(current), body.email(), body.password()), request, response);
-	}
-
-	private static UUID id(UserPrincipal principal) {
-		return principal == null ? null : principal.id();
+	User logIn(@Valid @RequestBody LogInRequest body, HttpServletRequest request, HttpServletResponse response) {
+		return signIn(auth.logIn(body.email(), body.password()), request, response);
 	}
 
 	private User signIn(User user, HttpServletRequest request, HttpServletResponse response) {

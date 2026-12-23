@@ -52,8 +52,8 @@ class SyncTest extends IntegrationTest {
 
 	@BeforeEach
 	void createBoard() {
-		owner = guest("Owner");
-		other = guest("Other");
+		owner = account("Owner");
+		other = account("Other");
 		board = owner.createBoard("Sync");
 	}
 
@@ -223,10 +223,27 @@ class SyncTest extends IntegrationTest {
 		hasty.submit(op(create(node("a"))));
 		assertThat(hasty.closeCode()).isEqualTo(1008);
 
+		var confused = join(owner, null);
+		confused.next("welcome");
+		confused.send(Map.of("type", "dance"));
+		assertThat(confused.closeCode()).isEqualTo(1008);
+
 		var garbled = join(owner, null);
 		garbled.next("welcome");
 		garbled.sendText("{nope");
 		assertThat(garbled.closeCode()).isEqualTo(1007);
+	}
+
+	@Test
+	void malformedChangesAreRejectedWithoutDisconnecting() {
+		var a = join(owner, null);
+		a.next("welcome");
+		var opId = a.submit(List.of());
+		var rejection = a.next("rejected");
+		assertThat(rejection.get("opId").stringValue()).isEqualTo(opId.toString());
+		assertThat(rejection.get("reason").stringValue()).isEqualTo("invalid");
+		a.submit(op(create(node("a"))));
+		a.next("committed");
 	}
 
 	@Test

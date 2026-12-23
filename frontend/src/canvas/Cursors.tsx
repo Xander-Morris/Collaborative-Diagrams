@@ -1,18 +1,17 @@
 import { useSyncExternalStore } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { useViewport, ViewportPortal } from '@xyflow/react'
-import { meQuery } from '@/src/api/auth'
+import { useMe } from '@/src/api/auth'
 import type { PresenceStore } from '@/src/sync/presence'
 
 /** Other people's pointers. They stay the same size at any zoom. */
 export function Cursors({ presence }: { presence: PresenceStore }) {
-  const { data: me } = useQuery(meQuery)
+  const me = useMe()
   const cursors = useSyncExternalStore(presence.subscribe, presence.getCursors)
   const { zoom } = useViewport()
   return (
     <ViewportPortal>
       {cursors
-        .filter(({ person }) => person.userId !== me?.id)
+        .filter(({ person }) => person.userId !== me.id)
         .map(({ person, x, y }) => (
           <div
             key={person.connectionId}

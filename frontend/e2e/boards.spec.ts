@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test'
+import { fillSignUp, newPage, signUp } from './account'
 
-test('a visitor starts as a guest and manages a board', async ({ page }) => {
+test('a visitor signs up and manages a board', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('link', { name: 'Start a board' }).click()
-  await expect(page.getByText(/Signed in as Guest \d+/)).toBeVisible()
+  await page.getByRole('link', { name: 'Sign up' }).click()
+  await fillSignUp(page, 'Ada')
+  await expect(page.getByText('Signed in as Ada')).toBeVisible()
 
   await page.getByRole('button', { name: 'New board' }).click()
   await expect(page.getByRole('heading', { name: 'Untitled board' })).toBeVisible()
@@ -24,11 +26,12 @@ test('a visitor starts as a guest and manages a board', async ({ page }) => {
 })
 
 test("someone else's private board looks missing", async ({ page, browser }) => {
-  await page.goto('/boards')
+  await signUp(page)
   await page.getByRole('button', { name: 'New board' }).click()
   await expect(page.getByRole('heading', { name: 'Untitled board' })).toBeVisible()
 
-  const stranger = await (await browser.newContext()).newPage()
+  const stranger = await newPage(browser)
+  await signUp(stranger, 'Mallory')
   await stranger.goto(page.url())
   await expect(stranger.getByText('Board not found')).toBeVisible()
 })

@@ -1,19 +1,21 @@
 import { useState } from 'react'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import { DrawingToolbar } from '@/src/canvas/DrawingToolbar'
 import { SettingsMenu } from '@/src/canvas/SettingsMenu'
 import { useToolbarPosition } from '@/src/canvas/toolbarPosition'
 import { SELECT, useToolShortcuts, type Tool } from '@/src/canvas/tools'
 
-function Harness() {
+const onDragStart = vi.fn()
+
+function Harness({ shortcuts = true }) {
   const [tool, setTool] = useState<Tool>(SELECT)
   const [position, setPosition] = useToolbarPosition()
-  useToolShortcuts(true, setTool)
+  useToolShortcuts(shortcuts, setTool)
   return (
     <>
-      <DrawingToolbar tool={tool} setTool={setTool} onDragStart={() => {}} position={position} />
+      <DrawingToolbar tool={tool} setTool={setTool} onDragStart={onDragStart} position={position} />
       <SettingsMenu toolbarPosition={position} onToolbarPositionChange={setPosition} />
       <input aria-label="Elsewhere" />
       <output>{JSON.stringify(tool)}</output>
@@ -23,7 +25,10 @@ function Harness() {
 
 const tool = () => JSON.parse(screen.getByRole('status').textContent) as Tool
 
-beforeEach(() => localStorage.clear())
+beforeEach(() => {
+  localStorage.clear()
+  onDragStart.mockReset()
+})
 
 test('the shapes menu picks a shape to place', async () => {
   render(<Harness />)
@@ -56,4 +61,68 @@ test('the toolbar starts on the left and remembers where it was moved', async ()
 
   render(<Harness />)
   expect(screen.getByRole('toolbar')).toHaveAttribute('aria-orientation', 'horizontal')
+})
+
+test('a click switches between menus and back to selecting', async () => {
+  render(<Harness />)
+  await userEvent.click(screen.getByRole('button', { name: 'Shapes' }))
+  expect(await screen.findByRole('menuitem', { name: 'Diamond' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Connectors', hidden: true }), { pointerEventsCheck: 0 })
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Dashed arrow' }))
+  expect(tool()).toEqual({ type: 'connect', style: 'dashed' })
+  await userEvent.click(screen.getByRole('button', { name: 'Select' }))
+  expect(tool()).toEqual(SELECT)
+  await userEvent.click(screen.getByRole('button', { name: 'Text box' }))
+  expect(tool()).toEqual({ type: 'place', shape: 'text' })
+})
+
+test('shortcuts ignore other keys and combinations, and can be off', async () => {
+  const { unmount } = render(<Harness />)
+  await userEvent.keyboard('q{Control>}t{/Control}')
+  expect(tool()).toEqual(SELECT)
+  unmount()
+  render(<Harness shortcuts={false} />)
+  await userEvent.keyboard('t')
+  expect(tool()).toEqual(SELECT)
+})
+
+test('pressing a tool and moving drags it out, but a small move is still a click', () => {
+  render(<Harness />)
+  const button = screen.getByRole('button', { name: 'Text box' })
+  const press = (init = {}) =>
+    fireEvent.pointerDown(button, { clientX: 10, clientY: 10, button: 0, isPrimary: true, ...init })
+  const moveTo = (clientX: number) => fireEvent.pointerMove(window, { clientX, clientY: 10 })
+
+  press({ button: 2 })
+  moveTo(100)
+  press({ isPrimary: false })
+  moveTo(100)
+  press()
+  moveTo(12)
+  fireEvent.pointerUp(window)
+  moveTo(100)
+  press()
+  fireEvent.pointerCancel(window)
+  moveTo(100)
+  expect(onDragStart).not.toHaveBeenCalled()
+
+  press()
+  moveTo(100)
+  moveTo(200)
+  expect(onDragStart).toHaveBeenCalledTimes(1)
+  expect(onDragStart).toHaveBeenCalledWith({ tool: { type: 'place', shape: 'text' }, start: { x: 100, y: 10 } })
+})
+
+test('the toolbar still moves when the browser blocks storage', async () => {
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new Error('blocked')
+  })
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('blocked')
+  })
+  render(<Harness />)
+  expect(screen.getByRole('toolbar')).toHaveAttribute('aria-orientation', 'vertical')
+  await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
+  await userEvent.click(await screen.findByRole('radio', { name: 'top' }))
+  expect(screen.getByRole('toolbar', { hidden: true })).toHaveAttribute('aria-orientation', 'horizontal')
 })

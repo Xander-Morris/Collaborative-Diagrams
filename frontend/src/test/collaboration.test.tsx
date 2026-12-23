@@ -1,0 +1,242 @@
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { User } from '@/src/api/auth'
+import { boardKeys, type Role } from '@/src/api/boards'
+import { ada, board, lin, openApp } from './app'
+import { drag, letGo, startDrag } from './canvas/mouse'
+import { connector, create, node, remove } from './elements'
+import { server as api } from './server'
+import { FakeServer, Link } from './sync/fake-server'
+
+// Whole apps side by side, each logged in as someone else, on one in-memory server. Nothing crosses between them until
+// `sync`, so tests decide exactly who has seen what when they act.
+
+let board1: FakeServer
+/** Who the next connection belongs to. */
+let connecting: User
+const joined = vi.fn()
+
+beforeEach(() => {
+  board1 = new FakeServer()
+  joined.mockReset()
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 800))
+  vi.stubGlobal(
+    'WebSocket',
+    class {
+      constructor() {
+        const link = new Link(board1)
+        board1.links.push(link)
+        queueMicrotask(() => link.onopen?.())
+        return link
+      }
+    }
+  )
+  api.use(
+    http.post('/api/boards/b1/ticket', () => HttpResponse.json({ ticket: connecting.id })),
+    http.post('/api/boards/b1/join', () => {
+      joined()
+      return HttpResponse.json(board('b1', 'Plan'))
+    }),
+    http.get('/api/boards', () => HttpResponse.json({ items: [], nextCursor: null }))
+  )
+})
+afterEach(() => new Promise<void>((resolve) => setTimeout(resolve)))
+
+/** Delivers everything in flight, to everyone. */
+const sync = () => act(() => board1.flush())
+
+async function join(user: User, role: Role = 'editor') {
+  connecting = user
+  board1.members.set(user.id, { userId: user.id, displayName: user.displayName, color: user.color, role })
+  const app = openApp('/', user)
+  app.queryClient.setQueryData(boardKeys.detail('b1'), board('b1', 'Plan', role))
+  const connections = board1.links.length
+  await act(() => app.router.navigate({ to: '/boards/$boardId', params: { boardId: 'b1' } }))
+  await waitFor(() => expect(board1.links[connections]?.up).toHaveLength(1))
+  const link = () => board1.links.find((candidate) => candidate.person?.userId === user.id)!
+  sync()
+  const view = within(app.container)
+  const shape = (name: string) => view.getByRole('group', { name })
+  return {
+    view,
+    shape,
+    link,
+    status: () => view.getByRole('status').textContent,
+    shapes: () => view.queryAllByRole('group').map((group) => group.getAttribute('aria-label')),
+    at: (name: string) => shape(name).style.transform,
+    write(name: string, text: string) {
+      fireEvent.doubleClick(shape(name))
+      fireEvent.change(view.getByRole('textbox'), { target: { value: text } })
+      fireEvent.blur(view.getByRole('textbox'))
+    },
+    canvas: app.container.querySelector('.react-flow')!
+  }
+}
+
+/** Something already on the board before anyone opens it. */
+const existing = (...elements: Parameters<typeof create>[0][]) => {
+  board1.document = new Map(elements.map((element) => [element.id, element]))
+}
+
+test('what one person draws appears for the other, and both are told it is saved', async () => {
+  const a = await join(ada, 'owner')
+  const b = await join(lin)
+  expect(a.status()).toBe('Saved')
+  fireEvent.click(a.view.getByRole('button', { name: 'Text box' }))
+  fireEvent.click(a.canvas.querySelector('.react-flow__pane')!, { clientX: 300, clientY: 200 })
+  fireEvent.change(a.view.getByRole('textbox'), { target: { value: 'Hello' } })
+  fireEvent.blur(a.view.getByRole('textbox'))
+  expect(a.status()).toBe('Saving')
+  expect(b.shapes()).toEqual([])
+  sync()
+  expect(a.status()).toBe('Saved')
+  expect(b.shapes()).toEqual(['Text box: Hello'])
+  // Only people who aren't the owner join through the link.
+  await waitFor(() => expect(joined).toHaveBeenCalledTimes(1))
+})
+
+test('people see each other arrive, point, drag, and leave', async () => {
+  existing(node('Box'))
+  const a = await join(ada)
+  const b = await join(lin)
+  expect(within(a.view.getByRole('list', { name: 'Also here' })).getByText('Lin')).toBeInTheDocument()
+
+  fireEvent.pointerMove(b.canvas, { clientX: 70, clientY: 80 })
+  sync()
+  expect(a.view.getByTestId('cursor')).toHaveTextContent('Lin')
+  expect(a.view.getByTestId('cursor').style.transform).toBe('translate(70px, 80px)')
+  expect(b.view.queryByTestId('cursor')).toBeNull()
+
+  // Ada sees the shape move before Lin lets go, and nothing is saved until then.
+  startDrag(b.shape('Rectangle: Box'), { x: 100, y: 100 }, { x: 250, y: 200 })
+  await act(() => new Promise((resolve) => setTimeout(resolve, 60))) // Reports are spaced out.
+  sync()
+  expect(a.at('Rectangle: Box')).toBe(b.at('Rectangle: Box'))
+  expect(a.at('Rectangle: Box')).not.toBe('translate(0px,0px)')
+  expect(board1.log).toHaveLength(0)
+  letGo({ x: 250, y: 200 })
+  sync()
+  expect(board1.log).toHaveLength(1)
+  expect(a.at('Rectangle: Box')).toBe(b.at('Rectangle: Box'))
+
+  act(() => b.link().drop())
+  sync()
+  expect(a.view.queryByRole('list', { name: 'Also here' })).toBeNull()
+  expect(a.view.queryByTestId('cursor')).toBeNull()
+})
+
+test('moving a shape while someone renames it keeps both changes', async () => {
+  existing(node('Box'))
+  const a = await join(ada)
+  const b = await join(lin)
+  drag(a.shape('Rectangle: Box'), { x: 100, y: 100 }, { x: 250, y: 200 })
+  b.write('Rectangle: Box', 'Renamed')
+  const moved = a.at('Rectangle: Box')
+  sync()
+  for (const person of [a, b]) {
+    expect(person.shapes()).toEqual(['Rectangle: Renamed'])
+    expect(person.at('Rectangle: Renamed')).toBe(moved)
+  }
+})
+
+test('when two people rename one shape, both end with the one saved last', async () => {
+  existing(node('Box'))
+  const a = await join(ada)
+  const b = await join(lin)
+  a.write('Rectangle: Box', 'From Ada')
+  b.write('Rectangle: Box', 'From Lin')
+  // Each sees their own until the server decides.
+  expect([a.shapes(), b.shapes()]).toEqual([['Rectangle: From Ada'], ['Rectangle: From Lin']])
+  act(() => {
+    b.link().deliverUp()
+    a.link().deliverUp()
+  })
+  sync()
+  expect([a.shapes(), b.shapes()]).toEqual([['Rectangle: From Ada'], ['Rectangle: From Ada']])
+})
+
+test('a change that clashes is undone and explained, until the next edit', async () => {
+  existing(node('Box'), node('Other', { x: 400 }))
+  const a = await join(ada)
+  const b = await join(lin)
+  fireEvent.click(a.view.getByRole('button', { name: 'Connectors' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Arrow' }))
+  const handle = (name: string) => a.shape(name).querySelector('.react-flow__handle')!
+  // Lin's deletion reaches the server before Ada's connector.
+  act(() => {
+    b.link().up.push({ type: 'submit', opId: 'lins', changes: [remove('Other')] })
+    b.link().deliverUp()
+  })
+  fireEvent.click(handle('Rectangle: Box'))
+  fireEvent.click(handle('Rectangle: Other'))
+  expect(a.canvas.querySelectorAll('.react-flow__edge')).toHaveLength(1)
+  sync()
+  expect(a.canvas.querySelectorAll('.react-flow__edge')).toHaveLength(0)
+  expect(a.view.getByRole('alert')).toHaveTextContent('Your last change was undone')
+  expect(b.view.queryByRole('alert')).toBeNull()
+  expect(a.shapes()).toEqual(b.shapes())
+
+  fireEvent.click(a.view.getByRole('button', { name: 'Select' }))
+  a.write('Rectangle: Box', 'Next')
+  expect(a.view.queryByRole('alert')).toBeNull()
+})
+
+test('someone offline keeps drawing, and it all merges when they are back', async () => {
+  existing(node('Box'), node('Other', { x: 400 }))
+  const a = await join(ada)
+  const b = await join(lin)
+  act(() => b.link().drop())
+  expect(b.status()).toBe('Offline')
+  b.write('Rectangle: Box', 'Offline work')
+  expect(b.status()).toBe('Offline, 1 unsaved change')
+  b.write('Rectangle: Offline work', 'More of it')
+  expect(b.status()).toBe('Offline, 2 unsaved changes')
+  a.write('Rectangle: Other', 'Meanwhile')
+  sync()
+  expect(a.shapes()).toEqual(['Rectangle: Box', 'Rectangle: Meanwhile'])
+
+  const connections = board1.links.length
+  act(() => void window.dispatchEvent(new Event('online')))
+  await waitFor(() => expect(board1.links[connections]?.up).toHaveLength(1))
+  sync()
+  expect(b.status()).toBe('Saved')
+  const expected = ['Rectangle: More of it', 'Rectangle: Meanwhile']
+  expect([a.shapes(), b.shapes()]).toEqual([expected, expected])
+})
+
+test('a viewer sees everything but has no tools', async () => {
+  existing(node('Box'), node('Other', { x: 400 }), connector('c', 'Box', 'Other', { label: 'uses' }))
+  const a = await join(ada)
+  const b = await join(lin, 'viewer')
+  expect(b.view.queryByRole('toolbar')).toBeNull()
+  expect(b.view.queryByRole('button', { name: 'Settings' })).toBeNull()
+  expect(b.view.getByText('uses')).toBeInTheDocument()
+  a.write('Rectangle: Box', 'Changed')
+  sync()
+  expect(b.shapes()).toEqual(['Connector: uses', 'Rectangle: Changed', 'Rectangle: Other'])
+})
+
+test('losing access ends the session and says so', async () => {
+  const b = await join(lin)
+  act(() => b.link().drop({ code: 4404 }))
+  expect(b.status()).toMatch(/no longer have access/)
+  expect(b.view.queryByRole('toolbar')).toBeNull()
+  expect(b.view.queryByRole('button', { name: 'Share' })).toBeNull()
+})
+
+test('dragging a tool out of the toolbar adds it for everyone', async () => {
+  const a = await join(ada)
+  const b = await join(lin)
+  const pointer = { clientX: 10, clientY: 10, button: 0, isPrimary: true }
+  fireEvent.pointerDown(a.view.getByRole('button', { name: 'Text box' }), pointer)
+  fireEvent.pointerMove(window, { clientX: 200, clientY: 200 })
+  expect(screen.getByTestId('tool-ghost')).toBeInTheDocument()
+  vi.spyOn(document, 'elementFromPoint').mockReturnValueOnce(a.canvas)
+  fireEvent.pointerUp(window, { clientX: 300, clientY: 200 })
+  expect(screen.queryByTestId('tool-ghost')).toBeNull()
+  fireEvent.change(a.view.getByRole('textbox'), { target: { value: 'Dropped' } })
+  fireEvent.blur(a.view.getByRole('textbox'))
+  sync()
+  expect(b.shapes()).toEqual(['Text box: Dropped'])
+})

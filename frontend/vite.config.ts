@@ -1,10 +1,17 @@
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import { tanstackRouter } from '@tanstack/router-plugin/vite'
+import { tanstackRouter, tanstackRouterGenerator } from '@tanstack/router-plugin/vite'
 
 export default defineConfig({
-  plugins: [tanstackRouter({ target: 'react', autoCodeSplitting: true }), react()],
+  plugins: [
+    // Tests need the route tree, but not the splitting and hot reload code that the full plugin adds to every route.
+    // It would never run there, and would count against coverage.
+    process.env.VITEST
+      ? tanstackRouterGenerator({ target: 'react' })
+      : tanstackRouter({ target: 'react', autoCodeSplitting: true }),
+    react()
+  ],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('.', import.meta.url))

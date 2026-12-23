@@ -28,9 +28,6 @@ export function AuthForm({ mode, redirect }: Props) {
   return (
     <main className="m-auto w-full max-w-sm p-6">
       <h1 className="text-2xl font-semibold tracking-tight">{signingUp ? 'Sign up' : 'Log in'}</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {signingUp ? 'Boards you made as a guest are kept.' : 'Boards you made as a guest move to your account.'}
-      </p>
       <form onSubmit={onSubmit} className="mt-6 space-y-4">
         {signingUp && (
           <Field label="Name" name="displayName" autoComplete="name" maxLength={60} pattern=".*\S.*" autoFocus />

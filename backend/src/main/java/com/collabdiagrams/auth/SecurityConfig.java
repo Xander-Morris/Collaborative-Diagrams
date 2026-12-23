@@ -29,8 +29,7 @@ class SecurityConfig {
 	SecurityFilterChain apiSecurity(HttpSecurity http, SecurityContextRepository contexts) throws Exception {
 		return http
 			.authorizeHttpRequests(requests -> requests
-				.requestMatchers("/actuator/health/**", "/api/auth/guest", "/api/auth/signup",
-						"/api/auth/login", "/error",
+				.requestMatchers("/actuator/health/**", "/api/auth/signup", "/api/auth/login", "/error",
 						// Connections authenticate with a ticket in their first message.
 						"/ws").permitAll()
 				.anyRequest().authenticated())

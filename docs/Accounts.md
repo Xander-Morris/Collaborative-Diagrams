@@ -1,14 +1,29 @@
 # Accounts and sharing
 
-## Guests and accounts
+## Accounts
 
-Nobody has to sign up. Opening the boards page creates a guest, whose boards last 24 hours.
-
-Signing up adds a name, email, and password to that guest, so they keep their boards and nothing expires. Logging in to
-an existing account moves the guest's boards into it. Where both were already on a board, the stronger role wins.
+Everyone needs an account: a name, an email, and a password. Opening a board or the board list while logged out leads to
+the log in page, and then back to where the person was going.
 
 Passwords are stored as BCrypt hashes. The login itself is a session cookie, kept in Postgres, so it survives a backend
 restart.
+
+## Staying logged in
+
+People stay logged in until they log out, or don't visit for 90 days. There is no "remember me" box, because it always
+does.
+
+Both halves of a login last 90 days: the session in Postgres and the cookie in the browser. The app asks `/api/me` who
+is logged in each time it opens, and the reply sends the cookie again, so every visit starts the 90 days over. Someone
+who is remembered goes from the home page straight to their boards.
+
+Logging out ends the session on the server, so a copied cookie stops working too.
+
+## The old guest mode
+
+People used to be able to draw without an account, on boards that lasted 24 hours. The migration `V4__remove_guests.sql`
+logs every guest out and deletes the boards that had already expired. Other guest boards stay for anyone with an account
+who had joined them. Nobody can log in as their owner any more.
 
 ## Sharing a board
 
@@ -16,7 +31,7 @@ The Share button on a board shows who is on it. The owner can also:
 
 - **Invite by email.** The person must already have an account. The board appears in their list. No email is sent.
 - **Share a link** that lets anyone view or edit. Whoever opens it joins the board, and keeps their access if the link is
-  later turned off. Guests can join this way.
+  later turned off. Someone without an account signs up first.
 - **Change a role or remove someone.**
 
 | Role   | Can do                                         |
@@ -27,8 +42,7 @@ The Share button on a board shows who is on it. The owner can also:
 
 Everyone but the owner can leave a board from their list.
 
-A private board looks the same as a missing one, so its address reveals nothing. Someone who is logged out sees "Board
-not found" too, with a link to log in and come back.
+A private board looks the same as a missing one, so its address reveals nothing.
 
 ## Working together
 
@@ -52,6 +66,7 @@ The first and last need solving before the app is public.
 
 ## Where the code is
 
-- Backend: `auth/AuthService` signs people up and in. When a guest gets an account it publishes `GuestSignedIn`, which
-  `board/BoardService` uses to move their boards. `BoardService` also checks every role.
-- Frontend: `components/AuthForm`, `AccountMenu`, and `ShareMenu`.
+- Backend: `auth/AuthService` signs people up and checks passwords, and `auth/AuthController` keeps them logged in.
+  `board/BoardService` checks every role.
+- Frontend: `requireUser` in `api/auth.ts` guards the pages that need an account. The rest is in `components/AuthForm`,
+  `AccountMenu`, and `ShareMenu`.

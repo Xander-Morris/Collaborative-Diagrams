@@ -14,7 +14,8 @@ spring:
       minimum-idle: 0
       idle-timeout: 60000
   session:
-    timeout: 30d
+    # Counts from the last visit. The cookie below lasts as long, and is renewed on every visit too.
+    timeout: 90d
     jdbc:
       initialize-schema: never # Flyway owns the schema.
       # The default runs every minute, which would keep a scale-to-zero database awake.
@@ -33,7 +34,7 @@ server:
         http-only: true
         same-site: lax
         secure: ${COOKIE_SECURE:false}
-        max-age: 30d
+        max-age: 90d
 
 app:
   # Origins allowed to open WebSockets, comma separated. Empty means same origin only.

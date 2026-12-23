@@ -4,10 +4,11 @@ import {
   ConnectionMode,
   Controls,
   ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
   type Connection,
   type EdgeChangeset,
-  type NodeChangeset,
-  type ReactFlowInstance
+  type NodeChangeset
 } from '@xyflow/react'
 import './canvas.css'
 import type { BoardDocument } from '@/src/sync/document'
@@ -92,8 +93,16 @@ function without<T>(map: ReadonlyMap<string, T>, key: string): ReadonlyMap<strin
   return next
 }
 
-export function BoardCanvas({ document, editable, tool, setTool, drag, onDragEnd, submit, presence, reporter }: Props) {
-  const [flow, setFlow] = useState<ReactFlowInstance<ShapeNodeType, ConnectorEdgeType> | null>(null)
+export function BoardCanvas(props: Props) {
+  return (
+    <ReactFlowProvider>
+      <Canvas {...props} />
+    </ReactFlowProvider>
+  )
+}
+
+function Canvas({ document, editable, tool, setTool, drag, onDragEnd, submit, presence, reporter }: Props) {
+  const flow = useReactFlow()
   // These belong to this viewer, so they stay out of the shared document.
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [editing, setEditing] = useState<string | null>(null)
@@ -218,7 +227,6 @@ export function BoardCanvas({ document, editable, tool, setTool, drag, onDragEnd
   }
 
   const createAtClick = (shape: PlaceableShape, event: MouseEvent) => {
-    if (!flow) return
     const { w, h } = shapeInfo(shape)
     const { x, y } = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
     // Shapes are centred on the click. Text starts there, like a cursor.
@@ -233,9 +241,9 @@ export function BoardCanvas({ document, editable, tool, setTool, drag, onDragEnd
 
   const drop: OnDrop = (dropped, target, point, startConnector) => {
     onDragEnd()
-    if (!flow || !target?.closest('.react-flow')) return
+    if (!target?.closest('.react-flow')) return
     // Focus is still on the toolbar, where Enter would press its button instead of editing the new shape.
-    if (window.document.activeElement instanceof HTMLElement) window.document.activeElement.blur()
+    ;(window.document.activeElement as HTMLElement | null)?.blur()
     if (dropped.type === 'place') {
       const { w, h } = shapeInfo(dropped.shape)
       const { x, y } = flow.screenToFlowPosition(point)
@@ -255,15 +263,14 @@ export function BoardCanvas({ document, editable, tool, setTool, drag, onDragEnd
     )
 
   // The tool stays on, so several connectors can be drawn in a row.
-  const connect = ({ source, target }: Connection) => {
-    if (tool.type !== 'connect' || !canConnect({ source, target })) return
+  const connect = ({ source, target }: Connection, style: ConnectorElement['style']) => {
     const element: ConnectorElement = {
       id: crypto.randomUUID(),
       kind: 'connector',
       from: source,
       to: target,
       label: '',
-      style: tool.style,
+      style,
       z: frontZ(document)
     }
     submit([{ type: 'create', element }])
@@ -274,7 +281,7 @@ export function BoardCanvas({ document, editable, tool, setTool, drag, onDragEnd
       editing,
       resizable: editable && selecting,
       finishEditing: (element: Element, label: string, height: number) => {
-        setEditing((current) => (current === element.id ? null : current))
+        setEditing(null)
         if (element.kind === 'node' && element.shape === 'text') {
           // An empty text box would be invisible.
           if (!label.trim()) submit([{ type: 'delete', id: element.id }])
@@ -322,15 +329,12 @@ export function BoardCanvas({ document, editable, tool, setTool, drag, onDragEnd
         edgeTypes={edgeTypes}
         nodes={nodes}
         edges={edges}
-        onInit={setFlow}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onDelete={onDelete}
         onPaneClick={(event) => tool.type === 'place' && createAtClick(tool.shape, event)}
         onDoubleClick={onDoubleClick}
-        onPointerMove={(event) =>
-          flow && reporter.cursor(flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }))
-        }
+        onPointerMove={(event) => reporter.cursor(flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }))}
         onPointerLeave={() => reporter.cursor(null)}
         onNodeDoubleClick={(_event, node) => edit(node.id)}
         onEdgeDoubleClick={(_event, edge) => edit(edge.id)}
@@ -343,7 +347,7 @@ export function BoardCanvas({ document, editable, tool, setTool, drag, onDragEnd
           tool.type === 'connect' && tool.style === 'dashed' ? { strokeDasharray: '6 5' } : undefined
         }
         isValidConnection={canConnect}
-        onConnect={connect}
+        onConnect={tool.type === 'connect' ? (connection) => connect(connection, tool.style) : undefined}
         zoomOnDoubleClick={false}
         deleteKeyCode={editable ? ['Backspace', 'Delete'] : null}
         proOptions={{ hideAttribution: false }}

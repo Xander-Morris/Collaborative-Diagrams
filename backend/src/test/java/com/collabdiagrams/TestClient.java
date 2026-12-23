@@ -6,9 +6,12 @@ import java.net.CookieManager;
 import java.net.HttpCookie;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import tools.jackson.databind.JsonNode;
@@ -33,20 +36,25 @@ public class TestClient {
 		this.baseUrl = "http://localhost:" + port;
 	}
 
-	public record Response(int status, JsonNode body) {
+	public record Response(int status, JsonNode body, HttpHeaders headers) {
 
 		public String text(String field) {
 			return body.get(field).asString();
 		}
-	}
 
-	void signInAsGuest(String name) {
-		get("/api/me"); // Picks up the CSRF cookie.
-		userId = post("/api/auth/guest", Map.of("displayName", name)).text("id");
+		/** How long the browser is told to keep a cookie this response sets, or empty when it sets none. */
+		public Optional<Duration> cookieLifetime(String name) {
+			return headers.allValues("Set-Cookie")
+				.stream()
+				.flatMap(header -> HttpCookie.parse(header).stream())
+				.filter(cookie -> cookie.getName().equals(name))
+				.map(cookie -> Duration.ofSeconds(cookie.getMaxAge()))
+				.findFirst();
+		}
 	}
 
 	void signUp(String name) {
-		get("/api/me");
+		get("/api/me"); // Picks up the CSRF cookie.
 		userId = post("/api/auth/signup", Map.of("displayName", name, "email", email, "password", "correct horse"))
 			.text("id");
 	}
@@ -114,7 +122,8 @@ public class TestClient {
 		}
 		try {
 			var response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
-			return new Response(response.statusCode(), response.body().isEmpty() ? null : JSON.readTree(response.body()));
+			var json = response.body().isEmpty() ? null : JSON.readTree(response.body());
+			return new Response(response.statusCode(), json, response.headers());
 		}
 		catch (IOException ex) {
 			throw new UncheckedIOException(ex);

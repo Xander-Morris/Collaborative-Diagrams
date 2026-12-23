@@ -2,7 +2,7 @@ import { useState, type ComponentProps, type FormEvent } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { useQuery } from '@tanstack/react-query'
 import { Users, X } from 'lucide-react'
-import { meQuery } from '@/src/api/auth'
+import { useMe } from '@/src/api/auth'
 import {
   membersQuery,
   useInvite,
@@ -78,7 +78,7 @@ function InviteForm({ boardId }: { boardId: string }) {
 }
 
 function People({ board }: { board: Board }) {
-  const { data: me } = useQuery(meQuery)
+  const me = useMe()
   const members = useQuery(membersQuery(board.id))
   const setRole = useSetRole(board.id)
   const remove = useRemoveMember(board.id)
@@ -91,7 +91,7 @@ function People({ board }: { board: Board }) {
             <Avatar name={displayName} color={color} />
             <span className="min-w-0 flex-1 truncate text-heading">
               {displayName}
-              {userId === me?.id && ' (you)'}
+              {userId === me.id && ' (you)'}
             </span>
             {board.role === 'owner' && role !== 'owner' ? (
               <>

@@ -1,7 +1,8 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
+import { newPage, signUp } from './account'
 
 async function openSharedBoard(page: Page) {
-  await page.goto('/boards')
+  await signUp(page)
   await page.getByRole('button', { name: 'New board' }).click()
   await expect(page.getByRole('status')).toHaveText('Saved')
   await page.getByRole('button', { name: 'Share' }).click()
@@ -34,7 +35,8 @@ async function drag(page: Page, label: string, dx: number, dy: number) {
 
 test('two people edit together, and one works offline', async ({ page: ada, browser }) => {
   await openSharedBoard(ada)
-  const lin = await (await browser.newContext()).newPage()
+  const lin = await newPage(browser)
+  await signUp(lin, 'Lin')
   // Offline emulation leaves open WebSockets alone, so route Lin's through the test to cut it.
   let online = true
   let socket: WebSocketRoute | undefined
@@ -78,4 +80,41 @@ test('two people edit together, and one works offline', async ({ page: ada, brow
   await ada.reload()
   await expect(box(ada, 'Service 2')).toBeVisible()
   await expect(box(ada, 'Service 1')).toHaveCount(0)
+})
+
+test('three people draw at once and end with the same board', async ({ page: ada, browser }) => {
+  await openSharedBoard(ada)
+  const people = [ada]
+  for (const name of ['Lin', 'Sam']) {
+    const page = await newPage(browser)
+    await signUp(page, name)
+    await page.goto(ada.url())
+    await expect(page.getByRole('status')).toHaveText('Saved')
+    people.push(page)
+  }
+  await expect(ada.getByRole('list', { name: 'Also here' }).getByRole('listitem')).toHaveCount(2)
+  await draw(ada, 'Shared', 600)
+  for (const page of people) await expect(box(page, 'Shared')).toBeVisible()
+
+  // Everyone adds a shape and pulls the shared one somewhere else, all at the same time.
+  await Promise.all(
+    people.map(async (page, index) => {
+      await draw(page, `Mine ${index}`, 250 + index * 200)
+      await drag(page, 'Shared', index * 60 - 60, 150 + index * 60)
+    })
+  )
+  const layout = (page: Page) =>
+    page
+      .locator('.react-flow__node')
+      .evaluateAll((nodes) => nodes.map((node) => `${node.textContent} ${(node as HTMLElement).style.transform}`))
+  for (const page of people) {
+    await expect(page.getByRole('status')).toHaveText('Saved')
+    await expect(page.locator('.react-flow__node')).toHaveCount(4)
+  }
+  for (const page of people) await expect.poll(() => layout(page)).toEqual(await layout(ada))
+
+  // And that is what was stored.
+  const seen = await layout(ada)
+  await ada.reload()
+  await expect.poll(() => layout(ada)).toEqual(seen)
 })

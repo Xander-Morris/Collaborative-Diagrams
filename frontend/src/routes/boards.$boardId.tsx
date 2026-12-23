@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
-import { ensureUser } from '@/src/api/auth'
+import { requireUser } from '@/src/api/auth'
 import { boardQuery, useJoinBoard } from '@/src/api/boards'
 import { BoardCanvas } from '@/src/canvas/BoardCanvas'
 import { DrawingToolbar } from '@/src/canvas/DrawingToolbar'
@@ -18,8 +18,8 @@ import type { Change } from '@/src/sync/protocol'
 import { useBoardSync } from '@/src/sync/useBoardSync'
 
 export const Route = createFileRoute('/boards/$boardId')({
+  beforeLoad: ({ context: { queryClient }, location }) => requireUser(queryClient, location.href),
   loader: async ({ context: { queryClient }, params }) => {
-    await ensureUser(queryClient)
     await queryClient.ensureQueryData(boardQuery(params.boardId))
   },
   component: BoardPage

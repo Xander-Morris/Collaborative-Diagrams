@@ -3,9 +3,9 @@
 A web app that allows you to collaborate with others on the creation of diagrams/text with any combination of shapes/text.
 This app draws inspiration from Mural. 
 
-In progress. Accounts, guest sessions, boards, sharing, live sync, and an editor with text boxes, shapes, and connectors
+In progress. Accounts, boards, sharing, live sync, and an editor with text boxes, shapes, and connectors
 work today. See [docs/Editor.md](docs/Editor.md) for how the editor works, and [docs/Accounts.md](docs/Accounts.md) for
-accounts and sharing.
+accounts and sharing, and [docs/Testing.md](docs/Testing.md) for the tests.
 
 - `backend/`: Java 25, Spring Boot, PostgreSQL
 - `frontend/`: TypeScript, React, Vite, Tailwind CSS, TanStack Query and Router
@@ -33,10 +33,12 @@ If port 8080 is taken, start the backend with `PORT=8081` and the frontend (or `
 ## Test it
 
 ```bash
-(cd backend && ./mvnw test)      # starts Postgres through Docker
-(cd frontend && npm test)
-(cd frontend && npm run e2e)     # needs the backend running
+(cd backend && ./mvnw verify)             # starts Postgres through Docker
+(cd frontend && npm run test:coverage)
+(cd frontend && npm run e2e)              # needs the backend running
 ```
+
+The first two fail below 100% coverage, and so does CI. `./mvnw test` and `npm test` skip that check.
 
 The sync tests make random edits while dropping connections, and print a seed when they fail. Replay one with
 `SYNC_SEED=<seed> npm run e2e -- convergence`, or `-DargLine=-Dsync.seed=<seed>` for the backend.

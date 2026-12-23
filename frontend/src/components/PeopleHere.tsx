@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { meQuery } from '@/src/api/auth'
+import { useMe } from '@/src/api/auth'
 import type { PresenceStore } from '@/src/sync/presence'
 import { Avatar } from './Avatar'
 
@@ -8,11 +7,11 @@ const MAX_SHOWN = 4
 
 /** Everyone else with the board open right now. */
 export function PeopleHere({ presence }: { presence: PresenceStore }) {
-  const { data: me } = useQuery(meQuery)
+  const me = useMe()
   const people = useSyncExternalStore(presence.subscribe, presence.getPeople)
   // One each, however many tabs they have open.
   const others = [...new Map(people.map((person) => [person.userId, person])).values()].filter(
-    ({ userId }) => userId !== me?.id
+    ({ userId }) => userId !== me.id
   )
   if (others.length === 0) return null
   const hidden = others.slice(MAX_SHOWN)

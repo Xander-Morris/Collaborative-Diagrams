@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { useSuspenseInfiniteQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { LogOut, Pencil, Plus, Trash2 } from 'lucide-react'
-import { ensureUser, meQuery } from '@/src/api/auth'
+import { requireUser, useMe } from '@/src/api/auth'
 import {
   boardListQuery,
   useCreateBoard,
@@ -17,8 +17,8 @@ import { Button } from '@/src/components/ui/button'
 import { Input } from '@/src/components/ui/input'
 
 export const Route = createFileRoute('/boards/')({
+  beforeLoad: ({ context: { queryClient }, location }) => requireUser(queryClient, location.href),
   loader: async ({ context: { queryClient } }) => {
-    await ensureUser(queryClient)
     await queryClient.ensureInfiniteQueryData(boardListQuery)
   },
   component: Boards
@@ -26,7 +26,7 @@ export const Route = createFileRoute('/boards/')({
 
 function Boards() {
   const navigate = useNavigate()
-  const { data: me } = useSuspenseQuery(meQuery)
+  const me = useMe()
   const { data, hasNextPage, isFetchingNextPage, fetchNextPage } = useSuspenseInfiniteQuery(boardListQuery)
   const create = useCreateBoard()
   const boards = data.pages.flatMap((page) => page.items)
@@ -41,7 +41,7 @@ function Boards() {
       <header className="mb-6 flex items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Your boards</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Signed in as {me?.displayName}</p>
+          <p className="mt-1 text-sm text-muted-foreground">Signed in as {me.displayName}</p>
         </div>
         <div className="flex items-center gap-2">
           <AccountMenu />
@@ -50,9 +50,6 @@ function Boards() {
           </Button>
         </div>
       </header>
-      {me?.guest && (
-        <p className="mb-4 text-sm text-muted-foreground">Guest boards last 24 hours. Sign up to keep yours.</p>
-      )}
       <ErrorNote error={create.error} />
       {boards.length === 0 ? (
         <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
@@ -61,7 +58,7 @@ function Boards() {
       ) : (
         <ul className="divide-y rounded-xl border bg-card">
           {boards.map((board) => (
-            <BoardRow key={board.id} board={board} userId={me!.id} />
+            <BoardRow key={board.id} board={board} userId={me.id} />
           ))}
         </ul>
       )}

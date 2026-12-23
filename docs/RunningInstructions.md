@@ -88,15 +88,17 @@ Backend, with the database running:
 $env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-25.0.5.10002-hotspot"
 $env:TEST_DATABASE_URL = "jdbc:postgresql://localhost:5544/diagrams_test"
 cd backend
-.\mvnw.cmd test
+.\mvnw.cmd verify
 ```
 
 Frontend, which needs no database or backend:
 
 ```powershell
 cd frontend
-npm test
+npm run test:coverage
 ```
+
+Both fail below 100% coverage, as CI does. [Testing.md](Testing.md) says how to find what was missed.
 
 Browser tests, with the database and backend running. They use Microsoft Edge. If a frontend is already
 running on port 5173 they use it, so it must have been started with `$env:API_URL` set. Otherwise they start one:

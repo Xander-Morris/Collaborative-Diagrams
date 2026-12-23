@@ -1,6 +1,7 @@
 import { applyChanges, type BoardDocument } from '@/src/sync/document'
 import type { Socket } from '@/src/sync/engine'
-import type { ClientMessage, Operation, ServerMessage } from '@/src/sync/protocol'
+import type { Role } from '@/src/api/boards'
+import type { ClientMessage, Operation, Person, ServerMessage } from '@/src/sync/protocol'
 
 /** An in-memory server. Messages move only when a test says so, which makes any interleaving reproducible. */
 export class FakeServer {
@@ -9,6 +10,9 @@ export class FakeServer {
   links: Link[] = []
   /** Sent before a connection dropped, but not yet processed. The client can be back before these are. */
   late: { link: Link; message: ClientMessage }[] = []
+  /** Who holds each ticket. Others can edit, but nobody is told they are here. */
+  members = new Map<string, Omit<Person, 'connectionId'> & { role: Role }>()
+  private connections = 0
 
   connect = async (): Promise<{ socket: Socket; ticket: string }> => {
     const link = new Link(this)
@@ -32,16 +36,27 @@ export class FakeServer {
       link.reply({ type: 'pong' })
     } else if (message.type === 'hello') {
       link.joined = true
+      const member = this.members.get(message.ticket)
+      const role = member?.role ?? 'editor'
       const { lastSeq } = message
       link.reply(
         lastSeq === undefined
           ? {
               type: 'welcome',
-              role: 'editor',
+              role,
               snapshot: { seq: this.log.length, elements: [...this.document.values()] }
             }
-          : { type: 'welcome', role: 'editor', ops: this.log.slice(lastSeq) }
+          : { type: 'welcome', role, ops: this.log.slice(lastSeq) }
       )
+      if (member) {
+        const { userId, displayName, color } = member
+        link.person = { connectionId: `c${++this.connections}`, userId, displayName, color }
+        this.announce()
+      }
+    } else if (message.type === 'presence') {
+      if (!link.person) return
+      const seen = { ...message, from: link.person.connectionId }
+      for (const other of this.links) if (other !== link && other.person) other.reply(seen)
     } else if (message.type === 'submit') {
       const { opId, changes } = message
       const original = this.log.find((operation) => operation.opId === opId)
@@ -60,12 +75,23 @@ export class FakeServer {
       for (const other of this.links) if (other.joined) other.reply({ type: 'committed', ...operation })
     }
   }
+
+  /** Tells everyone who else is here. */
+  announce() {
+    const here = this.links.filter((link) => link.person)
+    for (const link of here) {
+      const people = here.filter((other) => other !== link).map((other) => other.person!)
+      link.reply({ type: 'people', people })
+    }
+  }
 }
 
 export class Link implements Socket {
+  onopen: (() => void) | null = null
   onmessage: Socket['onmessage'] = null
   onclose: Socket['onclose'] = null
   joined = false
+  person: Person | null = null
   open = true
   up: ClientMessage[] = []
   private down: ServerMessage[] = []
@@ -116,5 +142,6 @@ export class Link implements Socket {
     this.up = []
     this.down = []
     this.server.links = this.server.links.filter((link) => link !== this)
+    if (this.person) this.server.announce()
   }
 }
