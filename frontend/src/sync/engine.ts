@@ -1,0 +1,239 @@
+import type { Role } from '../api/boards'
+import { applyChanges, toDocument, type BoardDocument } from './document'
+import {
+  CLOSE_NOT_FOUND,
+  type Change,
+  type ClientMessage,
+  type Operation,
+  type RejectionReason,
+  type ServerMessage
+} from './protocol'
+
+/** The part of a WebSocket the engine uses. */
+export type Socket = {
+  send(data: string): void
+  close(): void
+  onmessage: ((event: MessageEvent<string>) => void) | null
+  onclose: ((event: CloseEvent) => void) | null
+}
+
+/** Thrown by `connect` when retrying can't help, such as when the board doesn't exist. */
+export class AccessLostError extends Error {}
+
+export type SyncStatus =
+  /** Opening the first connection. */
+  | 'connecting'
+  | 'live'
+  /** Lost the connection. Edits queue until it returns. */
+  | 'offline'
+  /** Disconnected on purpose by `stop`. */
+  | 'stopped'
+  /** The board was deleted, or this user can't see it any more. */
+  | 'lost'
+
+export type SyncState = {
+  /** What to draw: everything confirmed, with this client's unconfirmed edits on top. */
+  document: BoardDocument
+  status: SyncStatus
+  role: Role | null
+  /** How many edits the server hasn't confirmed. */
+  pending: number
+}
+
+type Options = {
+  /** Gets a ticket and opens a socket, resolving once it can send. */
+  connect: () => Promise<{ socket: Socket; ticket: string }>
+  onRejected?: (reason: RejectionReason, message: string) => void
+  random?: () => number
+}
+
+type Pending = { opId: string; changes: Change[] }
+
+const RETRY_BASE_MS = 500
+const RETRY_MAX_MS = 15_000
+const PING_EVERY_MS = 25_000
+const PONG_WITHIN_MS = 10_000
+
+/**
+ * Keeps one board in sync. Knows nothing about React or the DOM.
+ *
+ * `confirmed` is the board after operation `seq` of the server's log. Local edits show at once and wait in `pending`.
+ * When any operation is confirmed, pending edits are replayed on top of it, so everyone ends with the server's order.
+ */
+export class SyncEngine {
+  private readonly options: Options
+  private readonly listeners = new Set<() => void>()
+  private confirmed: BoardDocument = new Map()
+  /** Null until the first welcome. */
+  private seq: number | null = null
+  private pending: Pending[] = []
+  private state: SyncState = { document: this.confirmed, status: 'stopped', role: null, pending: 0 }
+
+  private socket: Socket | null = null
+  /** Goes up whenever a connection starts or ends, so late events from an old one can be ignored. */
+  private attempt = 0
+  private failures = 0
+  private retryTimer: ReturnType<typeof setTimeout> | undefined
+  private pingTimer: ReturnType<typeof setTimeout> | undefined
+
+  constructor(options: Options) {
+    this.options = options
+  }
+
+  getState = (): SyncState => this.state
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  /** Connects, or reconnects straight away if waiting to retry. */
+  start() {
+    const { status } = this.state
+    if (status === 'live' || status === 'connecting' || status === 'lost') return
+    if (status === 'stopped') this.update({ status: this.seq === null ? 'connecting' : 'offline' })
+    this.failures = 0
+    void this.open()
+  }
+
+  /** Disconnects but keeps the document and any unsent edits, so `start` can pick up again. */
+  stop() {
+    this.disconnect()
+    if (this.state.status !== 'lost') this.update({ status: 'stopped' })
+  }
+
+  /** Applies an edit locally at once and sends it when connected. */
+  submit(changes: Change[]) {
+    if (changes.length === 0) return
+    const operation = { opId: crypto.randomUUID(), changes }
+    this.pending.push(operation)
+    this.update({ document: applyChanges(this.state.document, changes), pending: this.pending.length })
+    if (this.state.status === 'live') this.send({ type: 'submit', ...operation })
+  }
+
+  private async open() {
+    this.disconnect()
+    const attempt = this.attempt
+    try {
+      const { socket, ticket } = await this.options.connect()
+      if (attempt !== this.attempt) {
+        socket.close()
+        return
+      }
+      this.socket = socket
+      socket.onmessage = (event) => {
+        if (attempt === this.attempt) this.receive(JSON.parse(event.data) as ServerMessage)
+      }
+      socket.onclose = (event) => {
+        if (attempt === this.attempt) this.connectionLost(event.code === CLOSE_NOT_FOUND)
+      }
+      this.send({ type: 'hello', ticket, lastSeq: this.seq ?? undefined })
+      // Covers a server that accepts the socket but never says welcome.
+      this.expectReply()
+    } catch (error) {
+      if (attempt === this.attempt) this.connectionLost(error instanceof AccessLostError)
+    }
+  }
+
+  private disconnect() {
+    this.attempt++
+    clearTimeout(this.retryTimer)
+    clearTimeout(this.pingTimer)
+    this.socket?.close()
+    this.socket = null
+  }
+
+  private connectionLost(permanently: boolean) {
+    this.disconnect()
+    if (permanently) {
+      this.update({ status: 'lost' })
+      return
+    }
+    if (this.state.status === 'live') this.update({ status: 'offline' })
+    // Random delays stop every client returning at the same moment after a server restart.
+    const ceiling = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** this.failures++)
+    const random = this.options.random ?? Math.random
+    this.retryTimer = setTimeout(() => void this.open(), ceiling * (0.5 + random() / 2))
+  }
+
+  private receive(message: ServerMessage) {
+    this.scheduleHeartbeat()
+    switch (message.type) {
+      case 'welcome':
+        this.welcome(message)
+        break
+      case 'committed':
+        this.committed([message])
+        break
+      case 'rejected':
+        this.pending = this.pending.filter((operation) => operation.opId !== message.opId)
+        this.rebase()
+        if (message.reason !== 'stale') this.options.onRejected?.(message.reason, message.message)
+        break
+      case 'pong':
+        break
+    }
+  }
+
+  private welcome(message: Extract<ServerMessage, { type: 'welcome' }>) {
+    this.failures = 0
+    this.state = { ...this.state, status: 'live', role: message.role }
+    if ('snapshot' in message) {
+      this.confirmed = toDocument(message.snapshot.elements)
+      this.seq = message.snapshot.seq
+      this.rebase()
+    } else {
+      this.committed(message.ops)
+    }
+    // The server may have committed some of these before the connection dropped. It recognises their ids.
+    for (const operation of this.pending) this.send({ type: 'submit', ...operation })
+  }
+
+  private committed(operations: Operation[]) {
+    for (const { seq, opId, changes } of operations) {
+      this.pending = this.pending.filter((operation) => operation.opId !== opId)
+      const expected = (this.seq ?? 0) + 1
+      if (seq > expected) {
+        // Never expected on one connection. Reconnecting fetches whatever is missing.
+        this.connectionLost(false)
+        return
+      }
+      // Anything older is the answer to an edit sent twice, and is already included.
+      if (seq === expected) {
+        this.confirmed = applyChanges(this.confirmed, changes)
+        this.seq = seq
+      }
+    }
+    this.rebase()
+  }
+
+  private rebase() {
+    this.update({
+      document: this.pending.reduce((document, { changes }) => applyChanges(document, changes), this.confirmed),
+      pending: this.pending.length
+    })
+  }
+
+  private send(message: ClientMessage) {
+    this.socket?.send(JSON.stringify(message))
+  }
+
+  /** Any message proves the connection works, so this only pings after a quiet spell. */
+  private scheduleHeartbeat() {
+    clearTimeout(this.pingTimer)
+    this.pingTimer = setTimeout(() => {
+      this.send({ type: 'ping' })
+      this.expectReply()
+    }, PING_EVERY_MS)
+  }
+
+  private expectReply() {
+    clearTimeout(this.pingTimer)
+    this.pingTimer = setTimeout(() => this.connectionLost(false), PONG_WITHIN_MS)
+  }
+
+  private update(change: Partial<SyncState>) {
+    this.state = { ...this.state, ...change }
+    this.listeners.forEach((listener) => listener())
+  }
+}

@@ -1,0 +1,40 @@
+package com.collabdiagrams.sync;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class TicketsTest {
+
+	private static final Instant NOW = Instant.parse("2026-12-22T12:00:00Z");
+
+	private final UUID board = UUID.randomUUID();
+
+	private final UUID user = UUID.randomUUID();
+
+	private static Tickets at(String secret, Instant time) {
+		return new Tickets(secret, Clock.fixed(time, ZoneOffset.UTC));
+	}
+
+	@Test
+	void validUntilItExpires() {
+		var ticket = at("key", NOW).issue(board, user);
+		assertThat(at("key", NOW.plus(Tickets.LIFETIME)).verify(ticket)).contains(new Tickets.Ticket(board, user));
+		assertThat(at("key", NOW.plus(Tickets.LIFETIME).plusSeconds(1)).verify(ticket)).isEmpty();
+	}
+
+	@Test
+	void rejectsForgeries() {
+		var tickets = at("key", NOW);
+		var ticket = tickets.issue(board, user);
+		assertThat(at("other", NOW).verify(ticket)).isEmpty();
+		assertThat(tickets.verify(ticket.replace(board.toString(), UUID.randomUUID().toString()))).isEmpty();
+		assertThat(tickets.verify("")).isEmpty();
+		assertThat(tickets.verify("a.b.c.d")).isEmpty();
+	}
+}

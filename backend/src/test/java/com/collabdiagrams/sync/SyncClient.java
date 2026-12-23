@@ -1,0 +1,130 @@
+package com.collabdiagrams.sync;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.WebSocket;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+
+import com.collabdiagrams.TestClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** A raw protocol client. It has no retry or optimism, so tests see exactly what the server does. */
+final class SyncClient {
+
+	private static final JsonMapper JSON = JsonMapper.shared();
+
+	private static final HttpClient HTTP = HttpClient.newHttpClient();
+
+	private final LinkedBlockingQueue<JsonNode> inbox = new LinkedBlockingQueue<>();
+
+	private final CompletableFuture<Integer> closed = new CompletableFuture<>();
+
+	private final WebSocket socket;
+
+	private SyncClient(int port, String origin) {
+		var builder = HTTP.newWebSocketBuilder();
+		if (origin != null) {
+			builder.header("Origin", origin);
+		}
+		this.socket = builder.buildAsync(URI.create("ws://localhost:" + port + "/ws"), new Listener()).join();
+	}
+
+	static SyncClient connect(int port) {
+		return new SyncClient(port, null);
+	}
+
+	static SyncClient connectFrom(int port, String origin) {
+		return new SyncClient(port, origin);
+	}
+
+	/** Connects and says hello. The welcome message is still in the inbox. */
+	static SyncClient join(int port, TestClient user, String boardId, Long lastSeq) {
+		var client = connect(port);
+		var ticket = user.post("/api/boards/" + boardId + "/ticket", null).text("ticket");
+		client.send(lastSeq == null ? Map.of("type", "hello", "ticket", ticket)
+				: Map.of("type", "hello", "ticket", ticket, "lastSeq", lastSeq));
+		return client;
+	}
+
+	void send(Object message) {
+		sendText(JSON.writeValueAsString(message));
+	}
+
+	void sendText(String text) {
+		socket.sendText(text, true).join();
+	}
+
+	void submit(UUID opId, List<Map<String, Object>> changes) {
+		send(Map.of("type", "submit", "opId", opId, "changes", changes));
+	}
+
+	UUID submit(List<Map<String, Object>> changes) {
+		var opId = UUID.randomUUID();
+		submit(opId, changes);
+		return opId;
+	}
+
+	JsonNode next() {
+		try {
+			var message = inbox.poll(10, TimeUnit.SECONDS);
+			if (message == null) {
+				throw new AssertionError("No message arrived. Close code: " + closed.getNow(null));
+			}
+			return message;
+		}
+		catch (InterruptedException ex) {
+			throw new IllegalStateException(ex);
+		}
+	}
+
+	JsonNode next(String type) {
+		var message = next();
+		if (!message.get("type").stringValue().equals(type)) {
+			throw new AssertionError("Expected " + type + " but got " + message);
+		}
+		return message;
+	}
+
+	int closeCode() {
+		return closed.orTimeout(10, TimeUnit.SECONDS).join();
+	}
+
+	/** Drops the connection without a goodbye, like a lost network. */
+	void drop() {
+		socket.abort();
+	}
+
+	private final class Listener implements WebSocket.Listener {
+
+		private final StringBuilder partial = new StringBuilder();
+
+		@Override
+		public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+			partial.append(data);
+			if (last) {
+				inbox.add(JSON.readTree(partial.toString()));
+				partial.setLength(0);
+			}
+			webSocket.request(1);
+			return null;
+		}
+
+		@Override
+		public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
+			closed.complete(statusCode);
+			return null;
+		}
+
+		@Override
+		public void onError(WebSocket webSocket, Throwable error) {
+			closed.complete(1006);
+		}
+	}
+}

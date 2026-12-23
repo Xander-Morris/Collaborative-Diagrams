@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 @Repository
-class BoardRepository {
+public class BoardRepository {
 
 	/** Expired boards are hidden at once, whenever cleanup gets round to deleting them. */
 	private static final String LIVE = "(b.expires_at IS NULL OR b.expires_at > now())";
@@ -39,7 +39,7 @@ class BoardRepository {
 	}
 
 	/** Empty when the board does not exist or the user cannot see it. Callers can't tell which, by design. */
-	Optional<Board> find(UUID id, UUID userId) {
+	public Optional<Board> find(UUID id, UUID userId) {
 		return jdbc.sql("SELECT " + COLUMNS + """
 				FROM board b LEFT JOIN board_member m ON m.board_id = b.id AND m.user_id = :user
 				WHERE b.id = :id AND (m.role IS NOT NULL OR b.link_access <> 'none') AND
@@ -105,6 +105,24 @@ class BoardRepository {
 			.param("board", boardId)
 			.param("user", userId)
 			.update() == 1;
+	}
+
+	/**
+	 * Blocks other writers to this board until the transaction ends, and returns the newest sequence number. This lock
+	 * is what orders operations, including those arriving through different server instances.
+	 */
+	public Optional<Long> lockHead(UUID id) {
+		return jdbc.sql("SELECT head_seq FROM board WHERE id = :id FOR UPDATE")
+			.param("id", id)
+			.query(Long.class)
+			.optional();
+	}
+
+	public void advanceHead(UUID id, long seq) {
+		jdbc.sql("UPDATE board SET head_seq = :seq, updated_at = now() WHERE id = :id")
+			.param("id", id)
+			.param("seq", seq)
+			.update();
 	}
 
 	private static Board board(ResultSet rs, int row) throws SQLException {

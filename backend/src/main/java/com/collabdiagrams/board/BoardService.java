@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.collabdiagrams.web.ApiException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,8 +14,15 @@ public class BoardService {
 
 	private final BoardRepository boards;
 
-	BoardService(BoardRepository boards) {
+	private final ApplicationEventPublisher events;
+
+	BoardService(BoardRepository boards, ApplicationEventPublisher events) {
 		this.boards = boards;
+		this.events = events;
+	}
+
+	/** Someone may have gained or lost access, so live connections need checking. */
+	public record AccessChanged(UUID boardId) {
 	}
 
 	public record Page(List<Board> items, String nextCursor) {
@@ -54,12 +62,16 @@ public class BoardService {
 		var board = require(boardId, userId, linkAccess == null ? Role.EDITOR : Role.OWNER);
 		boards.update(boardId, title == null ? board.title() : title.strip(),
 				linkAccess == null ? board.linkAccess() : linkAccess);
+		if (linkAccess != null) {
+			events.publishEvent(new AccessChanged(boardId));
+		}
 		return require(boardId, userId, Role.VIEWER);
 	}
 
 	public void delete(UUID boardId, UUID userId) {
 		require(boardId, userId, Role.OWNER);
 		boards.delete(boardId);
+		events.publishEvent(new AccessChanged(boardId));
 	}
 
 	/** Saves a shared board to the user's list with the access its link grants. */
@@ -85,6 +97,7 @@ public class BoardService {
 		if (!boards.updateMember(boardId, memberId, role)) {
 			throw ApiException.notFound("Member not found");
 		}
+		events.publishEvent(new AccessChanged(boardId));
 	}
 
 	/** The owner may remove anyone else, and members may remove themselves. */
@@ -93,5 +106,6 @@ public class BoardService {
 		if (!boards.removeMember(boardId, memberId)) {
 			throw ApiException.notFound("Member not found");
 		}
+		events.publishEvent(new AccessChanged(boardId));
 	}
 }

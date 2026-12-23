@@ -2,11 +2,13 @@
 
 A web app that allows you to collaborate with others on the creation of system architecture diagrams.
 
-In progress. Guest sessions, boards, and permissions work today; the live canvas is next. The full design is in
+In progress. Guest sessions, boards, permissions, and live sync work today, on a plain canvas of boxes. The full editor
+is next. The full design is in
 [docs/superpowers/specs](docs/superpowers/specs/2026-12-22-collaborative-diagrams-design.md).
 
 - `backend/`: Java 25, Spring Boot, PostgreSQL
 - `frontend/`: TypeScript, React, Vite, Tailwind CSS, TanStack Query and Router
+- `protocol/`: conflict-rule cases that both the Java and TypeScript tests must pass
 
 ## Run it locally
 
@@ -31,6 +33,9 @@ Open http://localhost:5173.
 (cd frontend && npm test)
 (cd frontend && npm run e2e)     # needs the backend running
 ```
+
+The sync tests make random edits while dropping connections, and print a seed when they fail. Replay one with
+`SYNC_SEED=<seed> npm run e2e -- convergence`, or `-DargLine=-Dsync.seed=<seed>` for the backend.
 
 Without Docker, start `scripts/dev-db.sh` and point the backend tests at it:
 

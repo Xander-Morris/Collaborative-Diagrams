@@ -22,7 +22,9 @@ class SecurityConfig {
 	SecurityFilterChain apiSecurity(HttpSecurity http, SecurityContextRepository contexts) throws Exception {
 		return http
 			.authorizeHttpRequests(requests -> requests
-				.requestMatchers("/actuator/health/**", "/api/auth/guest", "/error").permitAll()
+				.requestMatchers("/actuator/health/**", "/api/auth/guest", "/error",
+						// Connections authenticate with a ticket in their first message.
+						"/ws").permitAll()
 				.anyRequest().authenticated())
 			.securityContext(context -> context.securityContextRepository(contexts))
 			// Readable XSRF-TOKEN cookie, echoed by the client in the X-XSRF-TOKEN header.

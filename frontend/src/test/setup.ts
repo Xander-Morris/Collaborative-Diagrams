@@ -5,6 +5,13 @@ import { server } from './server'
 
 window.scrollTo = () => {}
 
+// React Flow needs these, and jsdom has neither.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => {
   cleanup()

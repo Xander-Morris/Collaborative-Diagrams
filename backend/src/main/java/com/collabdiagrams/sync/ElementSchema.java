@@ -1,0 +1,105 @@
+package com.collabdiagrams.sync;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.DoubleNode;
+import tools.jackson.databind.node.IntNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
+
+/** The properties each kind of element has. All are required, so every stored element is complete. */
+final class ElementSchema {
+
+	private static final Predicate<JsonNode> ID = matching("[A-Za-z0-9_-]{1,40}");
+
+	/** Fractional index that orders elements back to front. */
+	private static final Predicate<JsonNode> Z = matching("[0-9A-Za-z]{1,64}");
+
+	private static final Predicate<JsonNode> POSITION = number(-1_000_000, 1_000_000);
+
+	private static final Predicate<JsonNode> SIZE = number(1, 20_000);
+
+	/** Postgres can't store NUL inside jsonb. */
+	private static final Predicate<JsonNode> LABEL = value -> value.isString() && value.stringValue().length() <= 500
+			&& value.stringValue().indexOf('\0') < 0;
+
+	private static final Map<String, Map<String, Predicate<JsonNode>>> KINDS = Map.of(
+			"node", Map.of(
+					"shape", oneOf("service", "database", "queue", "cache", "client", "external", "group", "text",
+							"rectangle", "ellipse", "diamond"),
+					"x", POSITION, "y", POSITION, "w", SIZE, "h", SIZE,
+					"label", LABEL,
+					"color", matching("[a-z]{1,20}"),
+					"z", Z),
+			"connector", Map.of(
+					"from", ID, "to", ID,
+					"label", LABEL,
+					"style", oneOf("solid", "dashed"),
+					"z", Z));
+
+	private ElementSchema() {
+	}
+
+	/** Returns the element in canonical form. */
+	static ObjectNode validateNew(ObjectNode element) {
+		var kind = element.path("kind").stringValue("");
+		var props = KINDS.get(kind);
+		if (props == null) {
+			throw OpRejected.invalid("Unknown element kind");
+		}
+		if (!ID.test(element.path("id"))) {
+			throw OpRejected.invalid("Invalid element id");
+		}
+		if (element.size() != props.size() + 2) {
+			throw OpRejected.invalid("A " + kind + " needs exactly these properties: " + props.keySet());
+		}
+		var result = JsonNodeFactory.instance.objectNode();
+		result.set("id", element.get("id"));
+		result.set("kind", element.get("kind"));
+		props.keySet().forEach(name -> result.set(name, check(props, name, element.path(name))));
+		return result;
+	}
+
+	/** Returns the properties in canonical form. Id and kind can't change, so they count as unknown here. */
+	static ObjectNode validateUpdate(ObjectNode current, ObjectNode update) {
+		if (update.isEmpty()) {
+			throw OpRejected.invalid("An update needs at least one property");
+		}
+		var props = KINDS.get(current.get("kind").stringValue());
+		var result = JsonNodeFactory.instance.objectNode();
+		update.properties().forEach(entry -> result.set(entry.getKey(), check(props, entry.getKey(), entry.getValue())));
+		return result;
+	}
+
+	private static JsonNode check(Map<String, Predicate<JsonNode>> props, String name, JsonNode value) {
+		var rule = props.get(name);
+		if (rule == null || !rule.test(value)) {
+			throw OpRejected.invalid("Invalid property: " + name.substring(0, Math.min(name.length(), 40)));
+		}
+		if (!value.isNumber()) {
+			return value;
+		}
+		// 1, 1.0 and 1e0 become the same node, so state read back from jsonb equals the state in memory. Every allowed
+		// range fits an int.
+		var number = value.doubleValue();
+		return number == Math.rint(number) ? IntNode.valueOf((int) number) : DoubleNode.valueOf(number);
+	}
+
+	private static Predicate<JsonNode> matching(String regex) {
+		var pattern = Pattern.compile(regex);
+		return value -> value.isString() && pattern.matcher(value.stringValue()).matches();
+	}
+
+	private static Predicate<JsonNode> oneOf(String... options) {
+		var allowed = Set.of(options);
+		return value -> value.isString() && allowed.contains(value.stringValue());
+	}
+
+	private static Predicate<JsonNode> number(double min, double max) {
+		return value -> value.isNumber() && value.doubleValue() >= min && value.doubleValue() <= max;
+	}
+}

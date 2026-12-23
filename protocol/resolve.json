@@ -1,0 +1,73 @@
+[
+  {
+    "name": "create adds an element",
+    "state": [],
+    "changes": [{ "type": "create", "element": { "id": "a", "kind": "node", "shape": "service", "x": 0, "y": 0, "w": 160, "h": 80, "label": "A", "color": "slate", "z": "a0" } }],
+    "resolved": [{ "type": "create", "element": { "id": "a", "kind": "node", "shape": "service", "x": 0, "y": 0, "w": 160, "h": 80, "label": "A", "color": "slate", "z": "a0" } }],
+    "after": [{ "id": "a", "kind": "node", "shape": "service", "x": 0, "y": 0, "w": 160, "h": 80, "label": "A", "color": "slate", "z": "a0" }]
+  },
+  {
+    "name": "update changes only the named properties",
+    "state": [{ "id": "a", "kind": "node", "shape": "service", "x": 0, "y": 0, "w": 160, "h": 80, "label": "A", "color": "slate", "z": "a0" }],
+    "changes": [{ "type": "update", "id": "a", "props": { "x": 12.5, "label": "" } }],
+    "resolved": [{ "type": "update", "id": "a", "props": { "x": 12.5, "label": "" } }],
+    "after": [{ "id": "a", "kind": "node", "shape": "service", "x": 12.5, "y": 0, "w": 160, "h": 80, "label": "", "color": "slate", "z": "a0" }]
+  },
+  {
+    "name": "an update to a deleted element is dropped and the rest applies",
+    "state": [{ "id": "a", "kind": "node", "shape": "service", "x": 0, "y": 0, "w": 160, "h": 80, "label": "A", "color": "slate", "z": "a0" }],
+    "changes": [
+      { "type": "update", "id": "gone", "props": { "x": 5 } },
+      { "type": "update", "id": "a", "props": { "x": 5 } }
+    ],
+    "resolved": [{ "type": "update", "id": "a", "props": { "x": 5 } }],
+    "after": [{ "id": "a", "kind": "node", "shape": "service", "x": 5, "y": 0, "w": 160, "h": 80, "label": "A", "color": "slate", "z": "a0" }]
+  },
+  {
+    "name": "deleting a node deletes its connectors in both directions",
+    "state": [
+      { "id": "a", "kind": "node", "shape": "service", "x": 0, "y": 0, "w": 160, "h": 80, "label": "A", "color": "slate", "z": "a0" },
+      { "id": "b", "kind": "node", "shape": "database", "x": 300, "y": 0, "w": 160, "h": 80, "label": "B", "color": "slate", "z": "a1" },
+      { "id": "ab", "kind": "connector", "from": "a", "to": "b", "label": "", "style": "solid", "z": "a2" },
+      { "id": "ba", "kind": "connector", "from": "b", "to": "a", "label": "", "style": "dashed", "z": "a3" }
+    ],
+    "changes": [{ "type": "delete", "id": "a" }],
+    "resolved": [{ "type": "delete", "id": "ab" }, { "type": "delete", "id": "ba" }, { "type": "delete", "id": "a" }],
+    "after": [{ "id": "b", "kind": "node", "shape": "database", "x": 300, "y": 0, "w": 160, "h": 80, "label": "B", "color": "slate", "z": "a1" }]
+  },
+  {
+    "name": "nodes and a connector between them can arrive in one operation",
+    "state": [{ "id": "a", "kind": "node", "shape": "service", "x": 0, "y": 0, "w": 160, "h": 80, "label": "A", "color": "slate", "z": "a0" }],
+    "changes": [
+      { "type": "create", "element": { "id": "b", "kind": "node", "shape": "queue", "x": 300, "y": 0, "w": 160, "h": 80, "label": "B", "color": "slate", "z": "a1" } },
+      { "type": "create", "element": { "id": "ab", "kind": "connector", "from": "a", "to": "b", "label": "jobs", "style": "solid", "z": "a2" } }
+    ],
+    "resolved": [
+      { "type": "create", "element": { "id": "b", "kind": "node", "shape": "queue", "x": 300, "y": 0, "w": 160, "h": 80, "label": "B", "color": "slate", "z": "a1" } },
+      { "type": "create", "element": { "id": "ab", "kind": "connector", "from": "a", "to": "b", "label": "jobs", "style": "solid", "z": "a2" } }
+    ],
+    "after": [
+      { "id": "a", "kind": "node", "shape": "service", "x": 0, "y": 0, "w": 160, "h": 80, "label": "A", "color": "slate", "z": "a0" },
+      { "id": "b", "kind": "node", "shape": "queue", "x": 300, "y": 0, "w": 160, "h": 80, "label": "B", "color": "slate", "z": "a1" },
+      { "id": "ab", "kind": "connector", "from": "a", "to": "b", "label": "jobs", "style": "solid", "z": "a2" }
+    ]
+  },
+  {
+    "name": "an operation with nothing left to do is stale",
+    "state": [],
+    "changes": [{ "type": "update", "id": "gone", "props": { "x": 5 } }, { "type": "delete", "id": "gone" }],
+    "rejected": "stale"
+  },
+  {
+    "name": "a connector to a deleted node is a conflict",
+    "state": [{ "id": "a", "kind": "node", "shape": "service", "x": 0, "y": 0, "w": 160, "h": 80, "label": "A", "color": "slate", "z": "a0" }],
+    "changes": [{ "type": "create", "element": { "id": "ab", "kind": "connector", "from": "a", "to": "gone", "label": "", "style": "solid", "z": "a2" } }],
+    "rejected": "conflict"
+  },
+  {
+    "name": "creating an id that exists is a conflict",
+    "state": [{ "id": "a", "kind": "node", "shape": "service", "x": 0, "y": 0, "w": 160, "h": 80, "label": "A", "color": "slate", "z": "a0" }],
+    "changes": [{ "type": "create", "element": { "id": "a", "kind": "node", "shape": "cache", "x": 9, "y": 9, "w": 160, "h": 80, "label": "Other", "color": "slate", "z": "a0" } }],
+    "rejected": "conflict"
+  }
+]

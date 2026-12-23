@@ -1,0 +1,95 @@
+package com.collabdiagrams.sync;
+
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+
+import com.collabdiagrams.sync.OpRejected.Reason;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+import static com.collabdiagrams.sync.Elements.connector;
+import static com.collabdiagrams.sync.Elements.create;
+import static com.collabdiagrams.sync.Elements.node;
+import static com.collabdiagrams.sync.Elements.update;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+
+class BoardStateTest {
+
+	private static final JsonMapper JSON = JsonMapper.shared();
+
+	/** The same cases run against the TypeScript client. */
+	@TestFactory
+	Stream<DynamicTest> sharedProtocolCases() {
+		var cases = JSON.readTree(Path.of("../protocol/resolve.json").toFile());
+		assertThat(cases.size()).isPositive();
+		return cases.valueStream().map(test -> DynamicTest.dynamicTest(test.get("name").stringValue(), () -> {
+			var state = new BoardState();
+			state.apply(test.get("state")
+				.valueStream()
+				.<Change>map(e -> new Change.Create(e.get("id").stringValue(), (ObjectNode) e))
+				.toList());
+			var before = JSON.valueToTree(state.elements());
+			var requested = Change.parse(test.get("changes"));
+			if (test.has("rejected")) {
+				var rejection = catchThrowableOfType(OpRejected.class, () -> state.resolve(requested));
+				assertThat(rejection.reason.code).isEqualTo(test.get("rejected").stringValue());
+				return;
+			}
+			var resolved = state.resolve(requested);
+			assertThat(JSON.<JsonNode>valueToTree(state.elements())).isEqualTo(before);
+			assertThat((JsonNode) Change.toJson(resolved)).isEqualTo(test.get("resolved"));
+			state.apply(resolved);
+			assertThat(JSON.<JsonNode>valueToTree(state.elements())).isEqualTo(test.get("after"));
+		}));
+	}
+
+	@Test
+	void malformedElementsAreInvalid() {
+		var bad = Map.<String, Object>of("kind", "blob", "shape", "star", "x", "1", "y", 1e9, "w", 0, "h", -5, "label",
+				"nul\0", "color", "#ff0000", "z", "");
+		bad.forEach((prop, value) -> {
+			var element = new HashMap<>(node("a"));
+			element.put(prop, value);
+			assertInvalid(List.of(create(element)));
+		});
+		var missing = new HashMap<>(node("a"));
+		missing.remove("label");
+		assertInvalid(List.of(create(missing)));
+		var extra = new HashMap<>(node("a"));
+		extra.put("evil", true);
+		assertInvalid(List.of(create(extra)));
+	}
+
+	@Test
+	void updatesCannotChangeIdentityOrBreakConnectors() {
+		var base = List.of(create(node("a")), create(node("b")), create(connector("ab", "a", "b")));
+		for (var change : List.of(update("a", "id", "z"), update("a", "kind", "connector"), update("a", "from", "b"),
+				update("ab", "to", "a"), update("ab", "to", "ab"))) {
+			assertInvalid(Stream.concat(base.stream(), Stream.of(change)).toList());
+		}
+	}
+
+	@Test
+	void malformedChangesAreInvalid() {
+		for (var changes : List.of("{}", "[]", "[1]", "[{\"type\":\"explode\"}]", "[{\"type\":\"update\",\"id\":\"a\"}]",
+				"[{\"type\":\"delete\"}]")) {
+			var rejection = catchThrowableOfType(OpRejected.class, () -> Change.parse(JSON.readTree(changes)));
+			assertThat(rejection.reason).isEqualTo(Reason.INVALID);
+		}
+	}
+
+	private static void assertInvalid(List<Map<String, Object>> changes) {
+		var rejection = catchThrowableOfType(OpRejected.class,
+				() -> new BoardState().resolve(Change.parse(JSON.valueToTree(changes))));
+		assertThat(rejection).as("%s", changes).isNotNull();
+		assertThat(rejection.reason).as("%s", changes).isEqualTo(Reason.INVALID);
+	}
+}

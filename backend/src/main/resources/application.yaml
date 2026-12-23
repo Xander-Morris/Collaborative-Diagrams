@@ -35,6 +35,12 @@ server:
         secure: ${COOKIE_SECURE:false}
         max-age: 30d
 
+app:
+  # Origins allowed to open WebSockets, comma separated. Empty means same origin only.
+  allowed-origins: ${ALLOWED_ORIGINS:}
+  # Signs WebSocket tickets. Empty means a random key per process, so set it when running several instances.
+  ticket-secret: ${TICKET_SECRET:}
+
 management:
   endpoints:
     web:

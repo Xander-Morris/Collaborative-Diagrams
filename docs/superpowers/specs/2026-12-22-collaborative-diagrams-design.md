@@ -59,7 +59,7 @@ React editor ── REST via Vercel rewrite ──> Spring Boot ──> Postgres
 Bus delivery is allowed to fail. Receivers ignore duplicates and fill sequence gaps from Postgres. In Redis mode, active rooms also compare `head_seq` every 5 seconds, which covers an instance dying between commit and publish.
 
 ### WebSocket protocol (plain JSON over Spring `WebSocketHandler`, no STOMP)
-- Client: `hello {ticket, boardId, lastSeq}`, `submit {opId, changes}`, `presence`
+- Client: `hello {ticket, lastSeq}` (the ticket names the board), `submit {opId, changes}`, `presence`
 - Server: `welcome {role, headSeq, snapshot | ops}`, `committed {seq, opId, actor, changes}`, `rejected {opId, reason}`, `presence`, `resync`
 - The ticket is HMAC-signed, valid for 30 seconds, scoped to a user and board, and sent in `hello` so it never appears in URLs or logs.
 - Cursors and in-progress drags are presence messages, throttled and never stored. A drag writes one operation when it ends.

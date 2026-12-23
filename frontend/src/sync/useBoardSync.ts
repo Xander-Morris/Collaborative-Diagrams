@@ -1,0 +1,40 @@
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { connectToBoard } from './connect'
+import { SyncEngine, type SyncState } from './engine'
+import type { RejectionReason } from './protocol'
+
+/** Long enough to check another tab, short enough that forgotten tabs don't keep a free server awake. */
+const HIDDEN_LIMIT_MS = 5 * 60_000
+
+/** Keeps a board live while the component is mounted. Changing `boardId` needs a new `key`. */
+export function useBoardSync(boardId: string, onRejected: (reason: RejectionReason, message: string) => void) {
+  const [engine] = useState(() => new SyncEngine({ connect: () => connectToBoard(boardId), onRejected }))
+  const state: SyncState = useSyncExternalStore(engine.subscribe, engine.getState)
+
+  useEffect(() => {
+    let hiddenTimer: ReturnType<typeof setTimeout> | undefined
+    const reconnect = () => engine.start()
+    const onVisibility = () => {
+      clearTimeout(hiddenTimer)
+      if (document.hidden) hiddenTimer = setTimeout(() => engine.stop(), HIDDEN_LIMIT_MS)
+      else engine.start()
+    }
+    // Unconfirmed edits live only in this tab.
+    const onLeave = (event: BeforeUnloadEvent) => {
+      if (engine.getState().pending > 0) event.preventDefault()
+    }
+    engine.start()
+    window.addEventListener('online', reconnect)
+    window.addEventListener('beforeunload', onLeave)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      clearTimeout(hiddenTimer)
+      window.removeEventListener('online', reconnect)
+      window.removeEventListener('beforeunload', onLeave)
+      document.removeEventListener('visibilitychange', onVisibility)
+      engine.stop()
+    }
+  }, [engine])
+
+  return { ...state, submit: engine.submit.bind(engine) }
+}
