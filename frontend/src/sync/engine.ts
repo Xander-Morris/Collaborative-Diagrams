@@ -1,10 +1,12 @@
 import type { Role } from '../api/boards'
 import { applyChanges, toDocument, type BoardDocument } from './document'
+import { PresenceStore } from './presence'
 import {
   CLOSE_NOT_FOUND,
   type Change,
   type ClientMessage,
   type Operation,
+  type PresenceUpdate,
   type RejectionReason,
   type ServerMessage
 } from './protocol'
@@ -61,6 +63,8 @@ const PONG_WITHIN_MS = 10_000
  * When any operation is confirmed, pending edits are replayed on top of it, so everyone ends with the server's order.
  */
 export class SyncEngine {
+  /** What other people are doing right now. */
+  readonly presence = new PresenceStore()
   private readonly options: Options
   private readonly listeners = new Set<() => void>()
   private confirmed: BoardDocument = new Map()
@@ -111,6 +115,11 @@ export class SyncEngine {
     if (this.state.status === 'live') this.send({ type: 'submit', ...operation })
   }
 
+  /** Tells others what this person is doing. Skipped while offline, since it would be out of date by the time it arrived. */
+  sendPresence(presence: PresenceUpdate) {
+    if (this.state.status === 'live') this.send({ type: 'presence', ...presence })
+  }
+
   private async open() {
     this.disconnect()
     const attempt = this.attempt
@@ -141,6 +150,7 @@ export class SyncEngine {
     clearTimeout(this.pingTimer)
     this.socket?.close()
     this.socket = null
+    this.presence.clear()
   }
 
   private connectionLost(permanently: boolean) {
@@ -169,6 +179,10 @@ export class SyncEngine {
         this.pending = this.pending.filter((operation) => operation.opId !== message.opId)
         this.rebase()
         if (message.reason !== 'stale') this.options.onRejected?.(message.reason, message.message)
+        break
+      case 'people':
+      case 'presence':
+        this.presence.receive(message)
         break
       case 'pong':
         break

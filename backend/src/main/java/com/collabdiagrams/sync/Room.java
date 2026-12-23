@@ -1,14 +1,16 @@
 package com.collabdiagrams.sync;
 
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import com.collabdiagrams.auth.UserRepository;
 import com.collabdiagrams.board.Board;
 import com.collabdiagrams.board.BoardRepository;
+import com.collabdiagrams.board.Role;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.socket.CloseStatus;
@@ -29,6 +31,8 @@ final class Room implements OperationCommitter.Replica {
 
 	private final BoardRepository boards;
 
+	private final UserRepository users;
+
 	private final OperationLog log;
 
 	private final OperationCommitter committer;
@@ -37,15 +41,18 @@ final class Room implements OperationCommitter.Replica {
 
 	private final ExecutorService thread = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("room").factory());
 
-	private final Set<Subscriber> subscribers = new HashSet<>();
+	/** Everyone connected, in the order they came. */
+	private final Map<Subscriber, Person> subscribers = new LinkedHashMap<>();
 
 	private final BoardState state = new BoardState();
 
 	private long seq;
 
-	Room(UUID boardId, BoardRepository boards, OperationLog log, OperationCommitter committer, Messages messages) {
+	Room(UUID boardId, BoardRepository boards, UserRepository users, OperationLog log, OperationCommitter committer,
+			Messages messages) {
 		this.boardId = boardId;
 		this.boards = boards;
+		this.users = users;
 		this.log = log;
 		this.committer = committer;
 		this.messages = messages;
@@ -55,7 +62,8 @@ final class Room implements OperationCommitter.Replica {
 	void join(Subscriber subscriber, Long lastSeq) {
 		run(subscriber, () -> {
 			var board = boards.find(boardId, subscriber.userId());
-			if (board.isEmpty()) {
+			var user = users.find(subscriber.userId());
+			if (board.isEmpty() || user.isEmpty()) {
 				subscriber.close(Subscriber.NOT_FOUND);
 				return;
 			}
@@ -70,12 +78,28 @@ final class Room implements OperationCommitter.Replica {
 			else {
 				subscriber.send(messages.welcomeNew(role, seq, state));
 			}
-			subscribers.add(subscriber);
+			subscribers.put(subscriber, new Person(UUID.randomUUID(), subscriber.userId(), user.get().displayName(),
+					user.get().color()));
+			announcePeople();
 		});
 	}
 
 	void leave(Subscriber subscriber) {
-		run(subscriber, () -> subscribers.remove(subscriber));
+		run(subscriber, () -> remove(subscriber));
+	}
+
+	/** Tells everyone else where someone is pointing. Only people who can edit can show a drag. */
+	void presence(Subscriber subscriber, Presence presence) {
+		run(subscriber, () -> {
+			var person = subscribers.get(subscriber);
+			if (person == null) {
+				return;
+			}
+			var allowed = subscriber.role().atLeast(Role.EDITOR) ? presence : presence.withoutDrag();
+			var message = messages.presence(person, allowed);
+			subscribers.keySet().stream().filter(other -> other != subscriber)
+				.forEach(other -> other.sendIfKeepingUp(message));
+		});
 	}
 
 	void submit(Subscriber subscriber, UUID opId, List<Change> requested) {
@@ -98,10 +122,10 @@ final class Room implements OperationCommitter.Replica {
 	/** Disconnects everyone whose access is no longer what they were told. */
 	void recheckAccess() {
 		thread.execute(() -> {
-			for (var subscriber : List.copyOf(subscribers)) {
+			for (var subscriber : List.copyOf(subscribers.keySet())) {
 				var role = boards.find(boardId, subscriber.userId()).map(Board::role).orElse(null);
 				if (role != subscriber.role()) {
-					subscribers.remove(subscriber);
+					remove(subscriber);
 					subscriber.close(role == null ? Subscriber.NOT_FOUND : Subscriber.ACCESS_CHANGED);
 				}
 			}
@@ -131,7 +155,18 @@ final class Room implements OperationCommitter.Replica {
 		state.apply(op.changes());
 		seq = op.seq();
 		var message = messages.committed(op);
-		subscribers.forEach(subscriber -> subscriber.send(message));
+		subscribers.keySet().forEach(subscriber -> subscriber.send(message));
+	}
+
+	private void remove(Subscriber subscriber) {
+		if (subscribers.remove(subscriber) != null) {
+			announcePeople();
+		}
+	}
+
+	private void announcePeople() {
+		subscribers.forEach((subscriber, self) -> subscriber
+			.send(messages.people(subscribers.values().stream().filter(person -> person != self).toList())));
 	}
 
 	private void run(Subscriber subscriber, Runnable task) {
@@ -142,7 +177,7 @@ final class Room implements OperationCommitter.Replica {
 			catch (RuntimeException ex) {
 				// Usually the database. The client reconnects and sends its unacknowledged operations again.
 				logger.error("Room {} failed", boardId, ex);
-				subscribers.remove(subscriber);
+				remove(subscriber);
 				subscriber.close(CloseStatus.SERVER_ERROR);
 			}
 		});

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { connectToBoard } from './connect'
 import { SyncEngine, type SyncState } from './engine'
+import { PresenceReporter } from './presence'
 import type { Change, RejectionReason } from './protocol'
 
 /** Long enough to check another tab, short enough that forgotten tabs don't keep a free server awake. */
@@ -9,6 +10,7 @@ const HIDDEN_LIMIT_MS = 5 * 60_000
 /** Keeps a board live while the component is mounted. Changing `boardId` needs a new `key`. */
 export function useBoardSync(boardId: string, onRejected: (reason: RejectionReason, message: string) => void) {
   const [engine] = useState(() => new SyncEngine({ connect: () => connectToBoard(boardId), onRejected }))
+  const [reporter] = useState(() => new PresenceReporter((presence) => engine.sendPresence(presence)))
   const state: SyncState = useSyncExternalStore(engine.subscribe, engine.getState)
 
   useEffect(() => {
@@ -37,5 +39,5 @@ export function useBoardSync(boardId: string, onRejected: (reason: RejectionReas
   }, [engine])
 
   const submit = useCallback((changes: Change[]) => engine.submit(changes), [engine])
-  return { ...state, submit }
+  return { ...state, submit, presence: engine.presence, reporter }
 }

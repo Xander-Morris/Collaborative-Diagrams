@@ -47,6 +47,27 @@ class Messages {
 		return json.writeValueAsString(message);
 	}
 
+	/** Everyone else with the board open. Sent again whenever that changes. */
+	String people(List<Person> others) {
+		var message = json.createObjectNode().put("type", "people");
+		var people = message.putArray("people");
+		for (var person : others) {
+			people.addObject()
+				.put("connectionId", person.connectionId().toString())
+				.put("userId", person.userId().toString())
+				.put("displayName", person.displayName())
+				.put("color", person.color());
+		}
+		return json.writeValueAsString(message);
+	}
+
+	String presence(Person from, Presence presence) {
+		var message = json.createObjectNode().put("type", "presence").put("from", from.connectionId().toString());
+		message.set("cursor", presence.cursor());
+		message.set("drag", presence.drag());
+		return json.writeValueAsString(message);
+	}
+
 	private ObjectNode welcome(Role role) {
 		return json.createObjectNode().put("type", "welcome").put("role", role.value());
 	}

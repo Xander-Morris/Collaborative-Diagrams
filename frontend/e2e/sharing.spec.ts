@@ -109,3 +109,36 @@ test('people who open a shared link join the board, and can leave', async ({ pag
   await guest.getByRole('button', { name: 'Leave Untitled board' }).click()
   await expect(guest.getByText(/No boards yet/)).toBeVisible()
 })
+
+test("people see each other's pointers, and shapes move as they are dragged", async ({ page: ada, browser }) => {
+  await signUp(ada, 'Ada')
+  await newBoard(ada)
+  await ada.getByRole('button', { name: 'Share' }).click()
+  await ada.getByLabel('Anyone with the link').selectOption('editor')
+  await expect(ada.getByText('People who open the link join')).toBeVisible()
+  await ada.keyboard.press('Escape')
+  await write(ada, 'Moving', 400, 200)
+
+  const lin = await newPage(browser)
+  await signUp(lin, 'Lin')
+  await lin.goto(ada.url())
+  await expect(lin.getByRole('list', { name: 'Also here' })).toContainText('Ada')
+  await expect(ada.getByRole('list', { name: 'Also here' })).toContainText('Lin')
+
+  // Still held down, so nothing has been saved.
+  const before = (await box(lin, 'Moving').boundingBox())!
+  await ada.mouse.move(before.x + 20, before.y + 20)
+  await ada.mouse.down()
+  await ada.mouse.move(before.x + 220, before.y + 170, { steps: 10 })
+  await expect.poll(async () => (await box(lin, 'Moving').boundingBox())!.x).toBeGreaterThan(before.x + 100)
+  await expect(lin.getByTestId('cursor')).toContainText('Ada')
+  await lin.screenshot({ path: test.info().outputPath('live.png') })
+  await ada.mouse.up()
+  await saved(ada)
+  const x = (await box(ada, 'Moving').boundingBox())!.x
+  await expect.poll(async () => (await box(lin, 'Moving').boundingBox())!.x).toBeCloseTo(x, 0)
+
+  await ada.close()
+  await expect(lin.getByTestId('cursor')).toHaveCount(0)
+  await expect(lin.getByRole('list', { name: 'Also here' })).toHaveCount(0)
+})

@@ -87,6 +87,45 @@ class SyncTest extends IntegrationTest {
 	}
 
 	@Test
+	void peopleSeeWhoElseIsHere() {
+		share("viewer");
+		var a = join(owner, null);
+		assertThat(a.nextPresence().get("people").size()).isZero();
+		var b = join(other, null);
+		assertThat(b.nextPresence().at("/people/0/displayName").stringValue()).isEqualTo("Owner");
+		assertThat(a.nextPresence().at("/people/0/userId").stringValue()).isEqualTo(other.userId());
+		b.drop();
+		assertThat(a.nextPresence().get("people").size()).isZero();
+	}
+
+	@Test
+	void pointersAndDragsReachOthersButAreNeverStored() {
+		share("viewer");
+		var a = join(owner, null);
+		var b = join(other, null);
+		a.nextPresence();
+		a.nextPresence();
+		b.nextPresence();
+		var frame = Map.of("id", "a", "x", 1, "y", 2, "w", 30, "h", 40);
+		var bad = Map.of("id", "b", "x", "left", "y", 2, "w", 30, "h", 40);
+		a.send(Map.of("type", "presence", "cursor", Map.of("x", 5, "y", 6, "extra", "no"), "drag",
+				List.of(frame, bad)));
+		var seen = b.nextPresence();
+		assertThat(seen.get("cursor")).isEqualTo(JSON.valueToTree(Map.of("x", 5, "y", 6)));
+		assertThat(seen.get("drag")).isEqualTo(JSON.valueToTree(List.of(frame)));
+
+		// A viewer can point but not drag.
+		b.send(Map.of("type", "presence", "cursor", Map.of("x", 7, "y", 8), "drag", List.of(frame)));
+		seen = a.nextPresence();
+		assertThat(seen.at("/cursor/x").intValue()).isEqualTo(7);
+		assertThat(seen.get("drag").size()).isZero();
+
+		b.send(Map.of("type", "presence", "cursor", "nonsense"));
+		assertThat(a.nextPresence().get("cursor").isNull()).isTrue();
+		assertThat(committed()).isEmpty();
+	}
+
+	@Test
 	void returningClientsGetOnlyWhatTheyMissed() {
 		var a = join(owner, null);
 		a.next("welcome");

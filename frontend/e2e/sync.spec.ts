@@ -49,10 +49,12 @@ test('two people edit together, and one works offline', async ({ page: ada, brow
   await draw(ada, 'Service 1', 300)
   await expect(box(lin, 'Service 1')).toBeVisible()
 
-  const before = await transform(lin, 'Service 1')
+  const before = await transform(ada, 'Service 1')
   await drag(ada, 'Service 1', 200, 120)
-  await expect.poll(() => transform(lin, 'Service 1')).not.toBe(before)
-  expect(await transform(lin, 'Service 1')).toBe(await transform(ada, 'Service 1'))
+  const after = await transform(ada, 'Service 1')
+  expect(after).not.toBe(before)
+  // Lin sees it on the way there too, so wait for where it ends up.
+  await expect.poll(() => transform(lin, 'Service 1')).toBe(after)
 
   // Lin loses the connection. Both keep working.
   online = false

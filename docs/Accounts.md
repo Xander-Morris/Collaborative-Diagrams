@@ -32,8 +32,15 @@ not found" too, with a link to log in and come back.
 
 ## Working together
 
-Everyone on a board sees each change once it is made: when a drag ends, or when someone finishes typing. Edits made
-offline are sent on reconnecting. Role changes reach open boards at once.
+The header shows who else has the board open. Everyone sees each other's named pointer, and shapes move on every screen
+while they are dragged or resized. Text appears when someone finishes typing.
+
+Edits made offline are sent on reconnecting. Role changes reach open boards at once.
+
+Pointers and half-finished drags travel over the same connection as edits, but are never saved. Each update replaces the
+last, so the server skips them for anyone whose connection is falling behind. They only reach people connected to the
+same server, which matters if the backend ever runs as several. `sync/presence.ts` handles them in the browser, and
+`sync/Room` on the server.
 
 ## Not there yet
 

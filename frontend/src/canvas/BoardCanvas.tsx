@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import {
   Background,
   ConnectionMode,
@@ -11,8 +11,10 @@ import {
 } from '@xyflow/react'
 import './canvas.css'
 import type { BoardDocument } from '@/src/sync/document'
+import type { PresenceReporter, PresenceStore } from '@/src/sync/presence'
 import type { Change, ConnectorElement, Element, NodeElement } from '@/src/sync/protocol'
 import { CanvasContext } from './CanvasContext'
+import { Cursors } from './Cursors'
 import { ConnectorEdge, DraftConnector, type ConnectorEdgeType } from './Connector'
 import { ShapeNode, type ShapeNodeType } from './ShapeNode'
 import type { Point } from './geometry'
@@ -35,6 +37,10 @@ type Props = {
   onDragEnd: () => void
   /** Must keep its identity between renders, or every shape redraws on every change. */
   submit: (changes: Change[]) => void
+  /** What other people are doing. */
+  presence: PresenceStore
+  /** Tells them what this person is doing. */
+  reporter: PresenceReporter
 }
 
 type Frame = Pick<NodeElement, 'x' | 'y' | 'w' | 'h'>
@@ -86,7 +92,7 @@ function without<T>(map: ReadonlyMap<string, T>, key: string): ReadonlyMap<strin
   return next
 }
 
-export function BoardCanvas({ document, editable, tool, setTool, drag, onDragEnd, submit }: Props) {
+export function BoardCanvas({ document, editable, tool, setTool, drag, onDragEnd, submit, presence, reporter }: Props) {
   const [flow, setFlow] = useState<ReactFlowInstance<ShapeNodeType, ConnectorEdgeType> | null>(null)
   // These belong to this viewer, so they stay out of the shared document.
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -94,13 +100,16 @@ export function BoardCanvas({ document, editable, tool, setTool, drag, onDragEnd
   /** Half-finished drags and resizes. */
   const [drafts, setDrafts] = useState<ReadonlyMap<string, Partial<Frame>>>(new Map())
 
+  /** Drags and resizes other people haven't finished. */
+  const othersFrames = useSyncExternalStore(presence.subscribe, presence.getFrames)
+
   const selecting = tool.type === 'select'
 
   const nodes = useMemo(() => {
     const elements = inOrder([...document.values()].filter((element) => element.kind === 'node'))
     return elements.map((element) => {
       const node = toNode(element)
-      const draft = drafts.get(element.id)
+      const draft = drafts.get(element.id) ?? othersFrames.get(element.id)
       if (!draft && !selected.has(element.id)) return node
       const { x, y, w, h } = { ...element, ...draft }
       return {
@@ -112,7 +121,18 @@ export function BoardCanvas({ document, editable, tool, setTool, drag, onDragEnd
         selected: selected.has(element.id)
       }
     })
-  }, [document, drafts, selected])
+  }, [document, drafts, othersFrames, selected])
+
+  useEffect(() => {
+    reporter.drag(
+      [...drafts].flatMap(([id, draft]) => {
+        const element = document.get(id)
+        if (element?.kind !== 'node') return []
+        const { x, y, w, h } = { ...element, ...draft }
+        return [{ id, x, y, w, h }]
+      })
+    )
+  }, [reporter, document, drafts])
 
   const edges = useMemo(() => {
     const elements = inOrder([...document.values()].filter((element) => element.kind === 'connector'))
@@ -308,6 +328,10 @@ export function BoardCanvas({ document, editable, tool, setTool, drag, onDragEnd
         onDelete={onDelete}
         onPaneClick={(event) => tool.type === 'place' && createAtClick(tool.shape, event)}
         onDoubleClick={onDoubleClick}
+        onPointerMove={(event) =>
+          flow && reporter.cursor(flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }))
+        }
+        onPointerLeave={() => reporter.cursor(null)}
         onNodeDoubleClick={(_event, node) => edit(node.id)}
         onEdgeDoubleClick={(_event, edge) => edit(edge.id)}
         nodesDraggable={editable && selecting}
@@ -326,6 +350,7 @@ export function BoardCanvas({ document, editable, tool, setTool, drag, onDragEnd
       >
         <Background />
         <Controls showInteractive={false} />
+        <Cursors presence={presence} />
         {editable && drag && <ToolGhost {...drag} onEnd={drop} />}
       </ReactFlow>
     </CanvasContext>

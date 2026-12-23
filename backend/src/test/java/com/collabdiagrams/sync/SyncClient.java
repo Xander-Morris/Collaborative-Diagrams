@@ -24,6 +24,9 @@ final class SyncClient {
 
 	private final LinkedBlockingQueue<JsonNode> inbox = new LinkedBlockingQueue<>();
 
+	/** Who is here and what they are doing. Separate, so tests about operations needn't expect it. */
+	private final LinkedBlockingQueue<JsonNode> presence = new LinkedBlockingQueue<>();
+
 	private final CompletableFuture<Integer> closed = new CompletableFuture<>();
 
 	private final WebSocket socket;
@@ -72,8 +75,17 @@ final class SyncClient {
 	}
 
 	JsonNode next() {
+		return next(inbox);
+	}
+
+	/** The next {@code people} or {@code presence} message. */
+	JsonNode nextPresence() {
+		return next(presence);
+	}
+
+	private JsonNode next(LinkedBlockingQueue<JsonNode> queue) {
 		try {
-			var message = inbox.poll(10, TimeUnit.SECONDS);
+			var message = queue.poll(10, TimeUnit.SECONDS);
 			if (message == null) {
 				throw new AssertionError("No message arrived. Close code: " + closed.getNow(null));
 			}
@@ -109,7 +121,9 @@ final class SyncClient {
 		public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
 			partial.append(data);
 			if (last) {
-				inbox.add(JSON.readTree(partial.toString()));
+				var message = JSON.readTree(partial.toString());
+				var type = message.get("type").stringValue();
+				(type.equals("people") || type.equals("presence") ? presence : inbox).add(message);
 				partial.setLength(0);
 			}
 			webSocket.request(1);

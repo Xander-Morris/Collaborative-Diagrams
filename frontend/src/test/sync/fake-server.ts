@@ -42,7 +42,7 @@ export class FakeServer {
             }
           : { type: 'welcome', role: 'editor', ops: this.log.slice(lastSeq) }
       )
-    } else {
+    } else if (message.type === 'submit') {
       const { opId, changes } = message
       const original = this.log.find((operation) => operation.opId === opId)
       if (original) {

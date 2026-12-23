@@ -3,6 +3,7 @@ package com.collabdiagrams.sync;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.collabdiagrams.auth.UserRepository;
 import com.collabdiagrams.board.BoardRepository;
 import com.collabdiagrams.board.BoardService;
 import org.springframework.stereotype.Component;
@@ -19,14 +20,18 @@ class RoomManager {
 
 	private final BoardRepository boards;
 
+	private final UserRepository users;
+
 	private final OperationLog log;
 
 	private final OperationCommitter committer;
 
 	private final Messages messages;
 
-	RoomManager(BoardRepository boards, OperationLog log, OperationCommitter committer, Messages messages) {
+	RoomManager(BoardRepository boards, UserRepository users, OperationLog log, OperationCommitter committer,
+			Messages messages) {
 		this.boards = boards;
+		this.users = users;
 		this.log = log;
 		this.committer = committer;
 		this.messages = messages;
@@ -35,7 +40,7 @@ class RoomManager {
 	/** Every acquire needs exactly one {@link #release}. */
 	Room acquire(UUID boardId) {
 		return leases.compute(boardId, (_, lease) -> lease == null
-				? new Lease(new Room(boardId, boards, log, committer, messages), 1)
+				? new Lease(new Room(boardId, boards, users, log, committer, messages), 1)
 				: new Lease(lease.room(), lease.holders() + 1))
 			.room();
 	}

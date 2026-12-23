@@ -52,6 +52,15 @@ export type Change =
 /** A committed operation. `seq` is its place in the board's log, with no gaps. */
 export type Operation = { seq: number; opId: string; actor: string; changes: Change[] }
 
+/** Where a shape is while someone drags or resizes it. */
+export type Frame = { id: string; x: number; y: number; w: number; h: number }
+
+/** What someone is doing at this moment. Each one replaces the last, and none are saved. */
+export type PresenceUpdate = { cursor: { x: number; y: number } | null; drag: Frame[] }
+
+/** Someone else with the board open. Two tabs count as two connections. */
+export type Person = { connectionId: string; userId: string; displayName: string; color: string }
+
 /**
  * - invalid: breaks the protocol, so it is a bug in this client
  * - conflict: clashes with someone else's change
@@ -63,6 +72,7 @@ export type RejectionReason = 'invalid' | 'conflict' | 'stale' | 'forbidden'
 export type ClientMessage =
   | { type: 'hello'; ticket: string; lastSeq?: number }
   | { type: 'submit'; opId: string; changes: Change[] }
+  | ({ type: 'presence' } & PresenceUpdate)
   | { type: 'ping' }
 
 export type ServerMessage =
@@ -70,6 +80,8 @@ export type ServerMessage =
   | { type: 'welcome'; role: Role; ops: Operation[] }
   | ({ type: 'committed' } & Operation)
   | { type: 'rejected'; opId: string; reason: RejectionReason; message: string }
+  | { type: 'people'; people: Person[] }
+  | ({ type: 'presence'; from: string } & PresenceUpdate)
   | { type: 'pong' }
 
 /** Close code meaning the board doesn't exist for this user, so reconnecting is pointless. */

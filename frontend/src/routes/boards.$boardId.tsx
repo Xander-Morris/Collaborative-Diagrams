@@ -11,6 +11,7 @@ import { useToolbarPosition } from '@/src/canvas/toolbarPosition'
 import type { ToolDrag } from '@/src/canvas/toolDrag'
 import { SELECT, useToolShortcuts, type Tool } from '@/src/canvas/tools'
 import { AccountMenu } from '@/src/components/AccountMenu'
+import { PeopleHere } from '@/src/components/PeopleHere'
 import { ShareMenu } from '@/src/components/ShareMenu'
 import type { SyncState } from '@/src/sync/engine'
 import type { Change } from '@/src/sync/protocol'
@@ -32,7 +33,9 @@ function BoardPage() {
 function Editor({ boardId }: { boardId: string }) {
   const { data: board } = useSuspenseQuery(boardQuery(boardId))
   const [notice, setNotice] = useState<string | null>(null)
-  const { document, status, role, pending, submit } = useBoardSync(boardId, (_reason, message) => setNotice(message))
+  const { document, status, role, pending, submit, presence, reporter } = useBoardSync(boardId, (_reason, message) =>
+    setNotice(message)
+  )
   const editable = (role ?? board.role) !== 'viewer' && status !== 'lost'
 
   const isOwner = board.role === 'owner'
@@ -66,6 +69,7 @@ function Editor({ boardId }: { boardId: string }) {
           {describe(status, pending)}
         </p>
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          <PeopleHere presence={presence} />
           {editable && <SettingsMenu toolbarPosition={toolbarPosition} onToolbarPositionChange={setToolbarPosition} />}
           {status !== 'lost' && <ShareMenu board={board} />}
           <AccountMenu />
@@ -85,6 +89,8 @@ function Editor({ boardId }: { boardId: string }) {
           drag={drag}
           onDragEnd={() => setDrag(null)}
           submit={edit}
+          presence={presence}
+          reporter={reporter}
         />
         {editable && <DrawingToolbar tool={tool} setTool={setTool} onDragStart={setDrag} position={toolbarPosition} />}
       </main>

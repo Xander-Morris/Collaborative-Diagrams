@@ -5,7 +5,7 @@ import java.util.UUID;
 import com.collabdiagrams.board.Role;
 import org.springframework.web.socket.CloseStatus;
 
-/** One connected client, as its room sees it. Neither method may block, or one slow client would stall the room. */
+/** One connected client, as its room sees it. No method may block, or one slow client would stall the room. */
 interface Subscriber {
 
 	/** The board doesn't exist for this user. Clients stop retrying. */
@@ -22,6 +22,9 @@ interface Subscriber {
 	void role(Role role);
 
 	void send(String message);
+
+	/** Sends something the client can do without, unless it is already behind. */
+	void sendIfKeepingUp(String message);
 
 	void close(CloseStatus status);
 }

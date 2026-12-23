@@ -44,6 +44,18 @@ final class ElementSchema {
 	private ElementSchema() {
 	}
 
+	static boolean isId(JsonNode value) {
+		return ID.test(value);
+	}
+
+	static boolean isPosition(JsonNode value) {
+		return POSITION.test(value);
+	}
+
+	static boolean isSize(JsonNode value) {
+		return SIZE.test(value);
+	}
+
 	/** Returns the element in canonical form. */
 	static ObjectNode validateNew(ObjectNode element) {
 		var kind = element.path("kind").stringValue("");

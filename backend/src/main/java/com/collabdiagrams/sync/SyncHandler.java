@@ -14,8 +14,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Speaks the sync protocol. A client sends {@code hello} with a ticket, then {@code submit} for each operation and
- * {@code ping} to check the connection is alive. Replies are described in {@link Messages}.
+ * Speaks the sync protocol. A client sends {@code hello} with a ticket, then {@code submit} for each operation,
+ * {@code presence} as they point and drag, and {@code ping} to check the connection is alive. Replies are described in {@link Messages}.
  */
 @Component
 class SyncHandler extends TextWebSocketHandler {
@@ -68,6 +68,9 @@ class SyncHandler extends TextWebSocketHandler {
 			}
 			else if (connection != null && type.equals("submit")) {
 				submit(connection, message);
+			}
+			else if (connection != null && type.equals("presence")) {
+				connection.room().presence(connection, Presence.parse(message));
 			}
 			else if (connection != null && type.equals("ping")) {
 				connection.send(Messages.PONG);

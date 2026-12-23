@@ -18,6 +18,9 @@ final class Connection implements Subscriber {
 
 	private static final int MAX_QUEUED = 1024;
 
+	/** With more than this waiting, the client is behind and gets only what it needs. */
+	private static final int KEEPING_UP = 64;
+
 	private static final CloseStatus TOO_SLOW = new CloseStatus(1013, "Too slow");
 
 	private final WebSocketSession session;
@@ -69,6 +72,13 @@ final class Connection implements Subscriber {
 	public void send(String message) {
 		if (!outbound.offer(message)) {
 			close(TOO_SLOW);
+		}
+	}
+
+	@Override
+	public void sendIfKeepingUp(String message) {
+		if (outbound.size() < KEEPING_UP) {
+			send(message);
 		}
 	}
 
