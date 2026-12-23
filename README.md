@@ -3,8 +3,7 @@
 A web app that allows you to collaborate with others on the creation of system architecture diagrams.
 
 In progress. Guest sessions, boards, permissions, and live sync work today, on a plain canvas of boxes. The full editor
-is next. The full design is in
-[docs/superpowers/specs](docs/superpowers/specs/2026-12-22-collaborative-diagrams-design.md).
+is next.
 
 - `backend/`: Java 25, Spring Boot, PostgreSQL
 - `frontend/`: TypeScript, React, Vite, Tailwind CSS, TanStack Query and Router
@@ -25,6 +24,9 @@ cd frontend && npm install && npm run dev
 Open http://localhost:5173.
 
 `JAVA_HOME` must point at JDK 25 if another version is your default.
+
+If port 8080 is taken, start the backend with `PORT=8081` and the frontend (or `npm run e2e`) with
+`API_URL=http://localhost:8081`.
 
 ## Test it
 
