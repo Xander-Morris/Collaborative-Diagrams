@@ -1,0 +1,97 @@
+package com.collabdiagrams.board;
+
+import java.util.List;
+import java.util.UUID;
+
+import com.collabdiagrams.web.ApiException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional
+public class BoardService {
+
+	private final BoardRepository boards;
+
+	BoardService(BoardRepository boards) {
+		this.boards = boards;
+	}
+
+	public record Page(List<Board> items, String nextCursor) {
+	}
+
+	/** Throws 404 when the user can't see the board and 403 when they can but lack the role. */
+	@Transactional(readOnly = true)
+	public Board require(UUID boardId, UUID userId, Role role) {
+		var board = boards.find(boardId, userId).orElseThrow(() -> ApiException.notFound("Board not found"));
+		if (!board.role().atLeast(role)) {
+			throw ApiException.forbidden("This needs the " + role.value() + " role");
+		}
+		return board;
+	}
+
+	@Transactional(readOnly = true)
+	public Page list(UUID userId, String cursor, int limit) {
+		var after = cursor == null ? null : BoardCursor.decode(cursor);
+		// One extra row says whether there is a next page.
+		var rows = boards.listForMember(userId, after, limit + 1);
+		if (rows.size() <= limit) {
+			return new Page(rows, null);
+		}
+		var items = rows.subList(0, limit);
+		var last = items.getLast();
+		return new Page(items, new BoardCursor(last.updatedAt(), last.id()).encode());
+	}
+
+	public Board create(UUID userId, String title) {
+		var id = UUID.randomUUID();
+		boards.insert(id, userId, title.strip());
+		return require(id, userId, Role.OWNER);
+	}
+
+	/** Null fields are left alone. Editors may rename; only the owner controls sharing. */
+	public Board update(UUID boardId, UUID userId, String title, LinkAccess linkAccess) {
+		var board = require(boardId, userId, linkAccess == null ? Role.EDITOR : Role.OWNER);
+		boards.update(boardId, title == null ? board.title() : title.strip(),
+				linkAccess == null ? board.linkAccess() : linkAccess);
+		return require(boardId, userId, Role.VIEWER);
+	}
+
+	public void delete(UUID boardId, UUID userId) {
+		require(boardId, userId, Role.OWNER);
+		boards.delete(boardId);
+	}
+
+	/** Saves a shared board to the user's list with the access its link grants. */
+	public Board join(UUID boardId, UUID userId) {
+		var board = require(boardId, userId, Role.VIEWER);
+		if (board.role() != Role.OWNER) {
+			boards.join(boardId, userId, board.role());
+		}
+		return board;
+	}
+
+	@Transactional(readOnly = true)
+	public List<Member> members(UUID boardId, UUID userId) {
+		require(boardId, userId, Role.VIEWER);
+		return boards.members(boardId);
+	}
+
+	public void changeRole(UUID boardId, UUID userId, UUID memberId, Role role) {
+		require(boardId, userId, Role.OWNER);
+		if (role == Role.OWNER) {
+			throw ApiException.badRequest("A board has exactly one owner");
+		}
+		if (!boards.updateMember(boardId, memberId, role)) {
+			throw ApiException.notFound("Member not found");
+		}
+	}
+
+	/** The owner may remove anyone else, and members may remove themselves. */
+	public void removeMember(UUID boardId, UUID userId, UUID memberId) {
+		require(boardId, userId, memberId.equals(userId) ? Role.VIEWER : Role.OWNER);
+		if (!boards.removeMember(boardId, memberId)) {
+			throw ApiException.notFound("Member not found");
+		}
+	}
+}

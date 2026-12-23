@@ -1,0 +1,107 @@
+package com.collabdiagrams;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.CookieManager;
+import java.net.HttpCookie;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.Map;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Behaves like the browser app: keeps cookies and echoes the CSRF cookie in a header. */
+public class TestClient {
+
+	private static final JsonMapper JSON = JsonMapper.shared();
+
+	private final CookieManager cookies = new CookieManager();
+
+	private final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
+
+	private final String baseUrl;
+
+	private String userId;
+
+	TestClient(int port) {
+		this.baseUrl = "http://localhost:" + port;
+	}
+
+	public record Response(int status, JsonNode body) {
+
+		public String text(String field) {
+			return body.get(field).asString();
+		}
+	}
+
+	void signInAsGuest(String name) {
+		get("/api/me"); // Picks up the CSRF cookie.
+		userId = post("/api/auth/guest", Map.of("displayName", name)).text("id");
+	}
+
+	public String userId() {
+		return userId;
+	}
+
+	public String cookie(String name) {
+		return cookies.getCookieStore()
+			.getCookies()
+			.stream()
+			.filter(c -> c.getName().equals(name))
+			.map(HttpCookie::getValue)
+			.findFirst()
+			.orElse(null);
+	}
+
+	public String createBoard(String title) {
+		return post("/api/boards", Map.of("title", title)).text("id");
+	}
+
+	public Response get(String path) {
+		return send("GET", path, null);
+	}
+
+	public Response post(String path, Object body) {
+		return send("POST", path, body);
+	}
+
+	public Response patch(String path, Object body) {
+		return send("PATCH", path, body);
+	}
+
+	public Response put(String path, Object body) {
+		return send("PUT", path, body);
+	}
+
+	public Response delete(String path) {
+		return send("DELETE", path, null);
+	}
+
+	private Response send(String method, String path, Object body) {
+		var request = HttpRequest.newBuilder(URI.create(baseUrl + path));
+		var csrf = cookie("XSRF-TOKEN");
+		if (csrf != null) {
+			request.header("X-XSRF-TOKEN", csrf);
+		}
+		if (body == null) {
+			request.method(method, HttpRequest.BodyPublishers.noBody());
+		}
+		else {
+			request.header("Content-Type", "application/json");
+			request.method(method, HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
+		}
+		try {
+			var response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+			return new Response(response.statusCode(), response.body().isEmpty() ? null : JSON.readTree(response.body()));
+		}
+		catch (IOException ex) {
+			throw new UncheckedIOException(ex);
+		}
+		catch (InterruptedException ex) {
+			throw new IllegalStateException(ex);
+		}
+	}
+}

@@ -1,0 +1,50 @@
+package com.collabdiagrams;
+
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+/**
+ * Runs the whole server against a real Postgres: the one at {@code TEST_DATABASE_URL} when set, otherwise a
+ * Testcontainers instance. Tests create their own users and boards, so they never depend on a clean database.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+public abstract class IntegrationTest {
+
+	@LocalServerPort
+	protected int port;
+
+	private static final class Container {
+
+		static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
+
+		static {
+			POSTGRES.start();
+		}
+	}
+
+	@DynamicPropertySource
+	static void database(DynamicPropertyRegistry registry) {
+		var url = System.getenv("TEST_DATABASE_URL");
+		if (url != null) {
+			registry.add("spring.datasource.url", () -> url);
+			return;
+		}
+		registry.add("spring.datasource.url", () -> Container.POSTGRES.getJdbcUrl());
+		registry.add("spring.datasource.username", () -> Container.POSTGRES.getUsername());
+		registry.add("spring.datasource.password", () -> Container.POSTGRES.getPassword());
+	}
+
+	/** A signed-out browser. */
+	protected TestClient anonymous() {
+		return new TestClient(port);
+	}
+
+	protected TestClient guest(String name) {
+		var client = anonymous();
+		client.signInAsGuest(name);
+		return client;
+	}
+}

@@ -1,0 +1,141 @@
+package com.collabdiagrams;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class BoardTest extends IntegrationTest {
+
+	private TestClient owner;
+
+	private TestClient other;
+
+	private String board;
+
+	@BeforeEach
+	void createBoard() {
+		owner = guest("Owner");
+		other = guest("Other");
+		board = "/api/boards/" + owner.createBoard("Checkout service");
+	}
+
+	private void share(String access) {
+		assertThat(owner.patch(board, Map.of("linkAccess", access)).status()).isEqualTo(200);
+	}
+
+	@Test
+	void creatorOwnsTheBoardAndGuestBoardsExpire() {
+		var body = owner.get(board);
+		assertThat(body.text("role")).isEqualTo("owner");
+		assertThat(body.text("linkAccess")).isEqualTo("none");
+		assertThat(body.body().get("expiresAt").isNull()).isFalse();
+	}
+
+	@Test
+	void privateBoardsLookMissingToOthers() {
+		assertThat(other.get(board).status()).isEqualTo(404);
+		assertThat(other.patch(board, Map.of("title", "Mine")).status()).isEqualTo(404);
+		assertThat(other.delete(board).status()).isEqualTo(404);
+		assertThat(other.get(board + "/members").status()).isEqualTo(404);
+		assertThat(other.post(board + "/join", null).status()).isEqualTo(404);
+	}
+
+	@Test
+	void viewerLinkAllowsReadingOnly() {
+		share("viewer");
+		assertThat(other.get(board).text("role")).isEqualTo("viewer");
+		assertThat(other.patch(board, Map.of("title", "Mine")).status()).isEqualTo(403);
+	}
+
+	@Test
+	void editorsRenameButOnlyOwnersShareOrDelete() {
+		share("editor");
+		assertThat(other.patch(board, Map.of("title", "  Payments  ")).text("title")).isEqualTo("Payments");
+		assertThat(other.patch(board, Map.of("linkAccess", "none")).status()).isEqualTo(403);
+		assertThat(other.delete(board).status()).isEqualTo(403);
+	}
+
+	@Test
+	void joiningKeepsAccessAfterTheLinkIsTurnedOff() {
+		share("editor");
+		assertThat(other.get("/api/boards").body().get("items").size()).isZero();
+		other.post(board + "/join", null);
+		share("none");
+		assertThat(other.get(board).text("role")).isEqualTo("editor");
+		assertThat(other.get("/api/boards").body().get("items").size()).isEqualTo(1);
+	}
+
+	@Test
+	void joiningThroughAWeakerLinkKeepsTheStrongerRole() {
+		share("editor");
+		other.post(board + "/join", null);
+		share("viewer");
+		other.post(board + "/join", null);
+		share("none");
+		assertThat(other.get(board).text("role")).isEqualTo("editor");
+	}
+
+	@Test
+	void ownerManagesMembers() {
+		share("editor");
+		other.post(board + "/join", null);
+		share("none");
+		var member = board + "/members/" + other.userId();
+		assertThat(owner.get(board + "/members").body().size()).isEqualTo(2);
+
+		assertThat(other.put(member, Map.of("role", "editor")).status()).isEqualTo(403);
+		assertThat(owner.put(member, Map.of("role", "owner")).status()).isEqualTo(400);
+		assertThat(owner.put(member, Map.of("role", "viewer")).status()).isEqualTo(204);
+		assertThat(other.get(board).text("role")).isEqualTo("viewer");
+
+		assertThat(owner.delete(member).status()).isEqualTo(204);
+		assertThat(other.get(board).status()).isEqualTo(404);
+	}
+
+	@Test
+	void membersCanLeaveButTheOwnerCannot() {
+		share("viewer");
+		other.post(board + "/join", null);
+		assertThat(other.delete(board + "/members/" + other.userId()).status()).isEqualTo(204);
+		assertThat(owner.delete(board + "/members/" + owner.userId()).status()).isEqualTo(404);
+		assertThat(owner.get(board).text("role")).isEqualTo("owner");
+	}
+
+	@Test
+	void deletedBoardsAreGone() {
+		assertThat(owner.delete(board).status()).isEqualTo(204);
+		assertThat(owner.get(board).status()).isEqualTo(404);
+	}
+
+	@Test
+	void listPagesThroughEveryBoardOnceNewestFirst() {
+		for (var title : List.of("B", "C", "D", "E")) {
+			owner.createBoard(title);
+		}
+		var titles = new ArrayList<String>();
+		String cursor = null;
+		do {
+			var page = owner.get("/api/boards?limit=2" + (cursor == null ? "" : "&cursor=" + cursor)).body();
+			page.get("items").forEach(item -> titles.add(item.get("title").asString()));
+			cursor = page.get("nextCursor").isNull() ? null : page.get("nextCursor").asString();
+		}
+		while (cursor != null);
+		assertThat(titles).containsExactly("E", "D", "C", "B", "Checkout service");
+	}
+
+	@Test
+	void invalidInputIsRejected() {
+		assertThat(owner.post("/api/boards", Map.of("title", " ")).status()).isEqualTo(400);
+		assertThat(owner.post("/api/boards", Map.of("title", "x".repeat(121))).status()).isEqualTo(400);
+		assertThat(owner.patch(board, Map.of("title", " ")).status()).isEqualTo(400);
+		assertThat(owner.patch(board, Map.of("linkAccess", "admin")).status()).isEqualTo(400);
+		assertThat(owner.get("/api/boards?cursor=nope").status()).isEqualTo(400);
+		assertThat(owner.get("/api/boards?limit=0").status()).isEqualTo(400);
+		assertThat(owner.get("/api/boards/not-a-uuid").status()).isEqualTo(400);
+	}
+}

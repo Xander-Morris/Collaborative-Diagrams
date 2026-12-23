@@ -1,0 +1,92 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+/* Neutral chrome. Saturated colour is kept for people and node types. */
+:root {
+  --background: #f7f7f8;
+  --foreground: #3a3b42;
+  --heading: #17181c;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --primary: #24262d;
+  --primary-foreground: #ffffff;
+  --brand: #3e63dd;
+  --secondary: #ececef;
+  --muted: #efeff1;
+  --muted-foreground: #696b76;
+  --destructive: #c62a2f;
+  --border: #e1e1e6;
+  --input: #cfcfd6;
+  --ring: #3e63dd;
+  --radius: 0.5rem;
+
+  color-scheme: light dark;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #141519;
+    --foreground: #c3c4cc;
+    --heading: #f1f1f4;
+    --card: #1c1d22;
+    --popover: #212228;
+    --primary: #ececf0;
+    --primary-foreground: #17181c;
+    --brand: #8da4ef;
+    --secondary: #292a31;
+    --muted: #24252b;
+    --muted-foreground: #9697a3;
+    --destructive: #ff6369;
+    --border: #2c2d34;
+    --input: #3d3e47;
+    --ring: #8da4ef;
+  }
+}
+
+@theme inline {
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-heading: var(--heading);
+  --color-card: var(--card);
+  --color-popover: var(--popover);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-brand: var(--brand);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--heading);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background font-sans text-foreground;
+  }
+  #root {
+    @apply flex min-h-svh flex-col;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply text-heading;
+    text-wrap: balance;
+  }
+}
