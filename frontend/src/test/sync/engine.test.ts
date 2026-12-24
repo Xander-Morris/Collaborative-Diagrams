@@ -356,6 +356,7 @@ test('clients converge under any interleaving, delay, and disconnection', async 
     },
     { weight: 4, arbitrary: fc.record({ do: fc.constant('up' as const), client }) },
     { weight: 4, arbitrary: fc.record({ do: fc.constant('down' as const), client }) },
+    { weight: 1, arbitrary: fc.record({ do: fc.constantFrom('undo' as const, 'redo' as const), client }) },
     { weight: 1, arbitrary: fc.record({ do: fc.constant('drop' as const), client, late: fc.boolean() }) },
     { weight: 1, arbitrary: fc.record({ do: fc.constant('late' as const), client }) },
     { weight: 1, arbitrary: fc.record({ do: fc.constant('wait' as const), client }) }
@@ -379,6 +380,8 @@ test('clients converge under any interleaving, delay, and disconnection', async 
       for (const step of steps) {
         const link = server.links.find((candidate) => candidate === sockets[step.client])
         if (step.do === 'edit') engines[step.client].submit(step.changes)
+        else if (step.do === 'undo') engines[step.client].undo()
+        else if (step.do === 'redo') engines[step.client].redo()
         else if (step.do === 'up') link?.deliverUp()
         else if (step.do === 'down') link?.deliverDown()
         else if (step.do === 'drop') link?.drop({ late: step.late })

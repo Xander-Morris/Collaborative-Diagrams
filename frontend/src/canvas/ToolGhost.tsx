@@ -60,12 +60,18 @@ export function ToolGhost({ tool, start, onEnd }: ToolDrag & { onEnd: OnDrop }) 
 }
 
 function ShapeGhost({ shape, zoom }: { shape: PlaceableShape; zoom: number }) {
-  const { w, h } = shapeInfo(shape)
+  const { w, h, color } = shapeInfo(shape)
   return (
-    <svg width={w * zoom} height={h * zoom} viewBox={`0 0 ${w} ${h}`} className="overflow-visible">
+    <svg
+      data-color={color}
+      width={w * zoom}
+      height={h * zoom}
+      viewBox={`0 0 ${w} ${h}`}
+      className="shape-color overflow-visible"
+    >
       <path
         d={shapePath(shape, w, h)}
-        className="fill-card stroke-brand stroke-[1.5]"
+        className="fill-(--shape-fill) stroke-brand stroke-[1.5]"
         strokeLinejoin="round"
         // A text box has no outline once placed.
         strokeDasharray={shape === 'text' ? '4 4' : undefined}

@@ -16,6 +16,7 @@ export type NodeShape =
   | 'triangle'
   | 'parallelogram'
   | 'hexagon'
+  | 'sticky'
 
 export type NodeElement = {
   id: string

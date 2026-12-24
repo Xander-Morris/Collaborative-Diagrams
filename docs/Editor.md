@@ -8,6 +8,7 @@ The board is a canvas with a floating toolbar. Viewers see the canvas without th
 | ---------- | --------------------- | --------------------------------------------------------------- |
 | Select     | `V` or `Esc`          | Click to select, drag to move, drag the handles to resize       |
 | Text box   | `T`                   | Click the canvas, then type. A text box left empty is removed   |
+| Sticky note | `N`                   | Click the canvas, then type                                     |
 | Shapes     | `R` for a rectangle   | Pick a shape, then click where it should go                     |
 | Connectors | `C` for a solid arrow | Drag from one shape to another, or click each in turn. Stays on |
 
@@ -19,6 +20,25 @@ Double-click empty canvas to start a text box there.
 
 Double-click a shape or connector to edit its text, or select it and press `Enter`. Click away or press `Esc` to save.
 `Delete` or `Backspace` removes the selection. Deleting a shape also deletes its connectors.
+
+## Changing what is there
+
+A bar appears by whatever is selected. It changes the colour of shapes, moves them to the front or back, and makes
+connectors solid or dashed. It can also duplicate and delete. Hold `Shift` and drag to select several things.
+
+| Keys                             | What they do                                      |
+| -------------------------------- | ------------------------------------------------- |
+| `Ctrl+Z`                         | Undo                                              |
+| `Ctrl+Shift+Z` or `Ctrl+Y`       | Redo                                              |
+| `Ctrl+C`, `Ctrl+X`, and `Ctrl+V` | Copy, cut, and paste, including to another board  |
+| `Ctrl+D`                         | Duplicate                                         |
+| `Ctrl+A`                         | Select everything                                 |
+| `]` and `[`                      | Bring to front and send to back                   |
+
+On a Mac, use `Cmd` in place of `Ctrl`. Copying shapes also copies the connectors between them. Pasting plain text makes a
+text box.
+
+The history button in the header shows earlier versions of the board. See [History.md](History.md).
 
 The settings button in the header moves the toolbar to the left, right, top, or bottom. The choice is saved in the
 browser and applies to every board. Other people keep their own.
@@ -36,6 +56,11 @@ Dragging from the toolbar uses pointer events rather than the browser's drag and
 `toolDrag.ts` notices the drag, `ToolGhost.tsx` draws the outline, and `BoardCanvas` handles the drop.
 
 New elements get a `z` above everything else on the board, which puts them in front.
+
+Colours are stored by name. `canvas.css` gives each name a light and a dark version, so a board suits whichever theme
+the person looking at it uses.
+
+Undo is described in [History.md](History.md).
 
 ## Adding a shape
 

@@ -1,4 +1,4 @@
-import type { Change, Element } from './protocol'
+import type { Change, Element, ElementProps } from './protocol'
 
 export type BoardDocument = ReadonlyMap<string, Element>
 
@@ -31,4 +31,30 @@ export function applyChanges(document: BoardDocument, changes: readonly Change[]
     }
   }
   return next
+}
+
+/** The properties of `to` that `from` doesn't share. Both are the same kind of element. */
+export function changedProps(from: Element, to: Element): ElementProps {
+  const old = new Map<string, unknown>(Object.entries(from))
+  return Object.fromEntries(Object.entries(to).filter(([name, value]) => old.get(name) !== value))
+}
+
+/** The changes that turn one document into another, in an order the server accepts. */
+export function changesBetween(from: BoardDocument, to: BoardDocument): Change[] {
+  const deletes: Change[] = []
+  const nodes: Change[] = []
+  const connectors: Change[] = []
+  const updates: Change[] = []
+  for (const id of from.keys()) if (!to.has(id)) deletes.push({ type: 'delete', id })
+  for (const [id, element] of to) {
+    const current = from.get(id)
+    if (!current) {
+      // Connectors can only join shapes that are already there.
+      ;(element.kind === 'node' ? nodes : connectors).push({ type: 'create', element })
+    } else if (current !== element) {
+      const props = changedProps(current, element)
+      if (Object.keys(props).length > 0) updates.push({ type: 'update', id, props })
+    }
+  }
+  return [...deletes, ...nodes, ...connectors, ...updates]
 }

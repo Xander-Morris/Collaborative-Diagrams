@@ -359,3 +359,190 @@ test('a connector dropped on empty canvas only picks the tool', () => {
   fireEvent.click(shape('Rectangle: b').querySelector('.react-flow__handle')!)
   expect(submitted).toEqual([])
 })
+
+// Selecting, copying, and arranging.
+
+const bar = () => screen.queryByRole('toolbar', { name: 'Selection' })
+const press = (key: string, init = {}) => fireEvent.keyDown(document.body, { key, ...init })
+const ctrl = { ctrlKey: true }
+const select = (...names: string[]) =>
+  names.forEach((name, index) => {
+    if (index > 0) fireEvent.keyDown(document, { key: 'Control', ctrlKey: true })
+    fireEvent.click(shape(name), { ctrlKey: index > 0 })
+    if (index > 0) fireEvent.keyUp(document, { key: 'Control' })
+  })
+
+/** A clipboard that lasts as long as the object. */
+function clipboard(initial: Record<string, string> = {}) {
+  const data = new Map(Object.entries(initial))
+  return {
+    data,
+    clipboardData: {
+      setData: (type: string, value: string) => data.set(type, value),
+      getData: (type: string) => data.get(type) ?? ''
+    }
+  }
+}
+
+const abc = [...two, node('c', { x: 800 }), connector('ab', 'a', 'b', { label: 'uses' }), connector('bc', 'b', 'c')]
+
+test('sticky notes start yellow and ready to type in', () => {
+  open([])
+  outside.setTool({ type: 'place', shape: 'sticky' })
+  fireEvent.click(pane(), { clientX: 300, clientY: 200 })
+  expect(created()).toMatchObject([{ shape: 'sticky', color: 'yellow', x: 220, y: 120 }])
+  expect(bar()).toBeNull() // Out of the way while typing.
+  write('')
+  expect(shape('Sticky note')).toBeInTheDocument()
+  expect(bar()).toBeInTheDocument()
+  const paper = shape('Sticky note').querySelector('path')!
+  expect(paper).toHaveClass('stroke-brand')
+  fireEvent.click(pane())
+  expect(paper).toHaveClass('stroke-none')
+})
+
+test('copied shapes paste under the pointer with the connectors between them', () => {
+  open(abc)
+  select('Rectangle: a', 'Rectangle: b')
+  const copied = clipboard()
+  fireEvent.copy(document.body, copied)
+  expect(copied.data.get('text/plain')).toBe('a\nb\nuses')
+  fireEvent.pointerMove(pane(), { clientX: 280, clientY: 340 })
+  fireEvent.paste(document.body, copied)
+
+  const [first, second, line] = created() as [NodeElement, NodeElement, { from: string; to: string }]
+  expect(created()).toHaveLength(3)
+  expect(first).toMatchObject({ label: 'a', x: 0, y: 300, z: 'a2' })
+  expect(second).toMatchObject({ label: 'b', x: 400, y: 300, z: 'a3' })
+  expect(line).toMatchObject({ kind: 'connector', from: first.id, to: second.id, z: 'a4' })
+  expect(new Set(document.querySelectorAll('.react-flow__node.selected'))).toHaveProperty('size', 2)
+  expect(first.id).not.toBe('a')
+})
+
+test('cutting removes what it copies', () => {
+  open(abc)
+  select('Rectangle: a')
+  const cut = clipboard()
+  fireEvent.cut(document.body, cut)
+  expect(submitted).toEqual([[remove('a')]])
+  fireEvent.paste(document.body, cut)
+  // The pointer isn't over the board, so it goes in the middle of the screen.
+  expect(created()).toMatchObject([{ label: 'a', x: 420, y: 360 }])
+})
+
+test('pasted text becomes a text box tall enough for it', () => {
+  open([])
+  fireEvent.paste(document.body, clipboard({ 'text/plain': `  One\n\n${'x'.repeat(60)} ` }))
+  expect(created()).toMatchObject([{ shape: 'text', label: `One\n\n${'x'.repeat(60)}`, h: 116 }])
+  fireEvent.paste(document.body, clipboard({ 'text/plain': ' ' }))
+  fireEvent.paste(document.body)
+  expect(created()).toHaveLength(1)
+})
+
+test('shapes that could not be drawn are not pasted', () => {
+  open([])
+  const format = 'application/x-collaborative-diagrams'
+  for (const bad of [
+    '{',
+    '{}',
+    '[]',
+    JSON.stringify([node('a', { x: null as never })]),
+    JSON.stringify([node('a', { label: 5 as never })]),
+    JSON.stringify([node('a'), connector('ab', 'a', 'b')]),
+    JSON.stringify([node('a'), connector('ab', 'b', 'a')])
+  ]) {
+    fireEvent.paste(document.body, clipboard({ [format]: bad }))
+  }
+  expect(submitted).toEqual([])
+})
+
+test('the clipboard is left alone while typing, with text selected, or with nothing to copy', () => {
+  open(two)
+  const untouched = clipboard()
+  fireEvent.copy(document.body, untouched)
+  select('Rectangle: a')
+  vi.spyOn(window, 'getSelection').mockReturnValueOnce({ type: 'Range' } as Selection)
+  fireEvent.copy(document.body, untouched)
+  fireEvent.doubleClick(shape('Rectangle: a'))
+  fireEvent.copy(editor(), untouched)
+  fireEvent.paste(editor(), clipboard({ 'text/plain': 'typed' }))
+  expect(untouched.data.size).toBe(0)
+  expect(submitted).toEqual([])
+})
+
+test('viewers can copy, but not cut, paste, or arrange', () => {
+  open(two, { editable: false })
+  select('Rectangle: a')
+  const copied = clipboard()
+  fireEvent.cut(document.body, copied)
+  expect(copied.data.size).toBe(2)
+  fireEvent.paste(document.body, copied)
+  press('d', ctrl)
+  press(']')
+  expect(submitted).toEqual([])
+  expect(bar()).toBeNull()
+})
+
+test('the keyboard selects everything and duplicates it', () => {
+  open(two)
+  press('d', ctrl)
+  expect(submitted).toEqual([])
+  fireEvent.keyDown(window, { key: 'a', ...ctrl })
+  press('d', { metaKey: true })
+  expect(created()).toMatchObject([
+    { label: 'a', x: 24, y: 24 },
+    { label: 'b', x: 424, y: 24 }
+  ])
+  press('d', { ...ctrl, altKey: true })
+  document.addEventListener('keydown', (event) => event.preventDefault(), { once: true })
+  press('d', ctrl) // Something else has already dealt with this one.
+  press('q')
+  expect(submitted).toHaveLength(1)
+})
+
+test('shapes move to the front or back, keeping their order', () => {
+  open([node('a', { z: 'a1' }), node('b', { z: 'a2', x: 200 }), node('c', { z: 'a3', x: 400 })])
+  select('Rectangle: b', 'Rectangle: a')
+  press(']')
+  expect(shapeIds()).toEqual(['c', 'a', 'b'])
+  press('[')
+  expect(shapeIds()).toEqual(['a', 'b', 'c'])
+})
+
+test('the bar colours the selected shapes, once', async () => {
+  open([node('a', { color: 'red' }), node('b', { x: 400 })])
+  select('Rectangle: a', 'Rectangle: b')
+  const pick = async (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Color' }))
+    const swatch = await screen.findByRole('button', { name })
+    const pressed = swatch.getAttribute('aria-pressed')
+    fireEvent.click(swatch)
+    return pressed
+  }
+  expect(await pick('Red')).toBe('false')
+  expect(submitted).toEqual([[{ type: 'update', id: 'b', props: { color: 'red' } }]])
+  expect(await pick('Red')).toBe('true')
+  expect(submitted).toHaveLength(1)
+})
+
+test('the bar changes connectors between solid and dashed', () => {
+  open(abc)
+  fireEvent.click(edge('ab'))
+  expect(screen.queryByRole('button', { name: 'Color' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Solid line' })).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(screen.getByRole('button', { name: 'Solid line' }))
+  expect(submitted).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: 'Dashed line' }))
+  expect(submitted).toEqual([[{ type: 'update', id: 'ab', props: { style: 'dashed' } }]])
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  expect(submitted.at(-1)).toEqual([remove('ab')])
+  expect(bar()).toBeNull()
+})
+
+test('the bar sits above the selection, or below when there is no room', () => {
+  open([node('high'), node('low', { y: 300, x: 200 })])
+  select('Rectangle: low')
+  expect(bar()).toHaveClass('-translate-y-full')
+  fireEvent.click(shape('Rectangle: high'))
+  expect(bar()).not.toHaveClass('-translate-y-full')
+})

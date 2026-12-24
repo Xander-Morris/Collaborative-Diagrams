@@ -7,6 +7,8 @@ type ShapeInfo = {
   /** Size when first placed. */
   w: number
   h: number
+  /** Colour when first placed. */
+  color?: string
   /** Corners as fractions of the size. Convex, so a line from the centre crosses the outline once. */
   corners: readonly Point[]
   /** SVG path for shapes that aren't just straight lines between their corners. */
@@ -48,10 +50,11 @@ export const MENU_SHAPES = [
   'database'
 ] as const satisfies NodeShape[]
 
-export type PlaceableShape = (typeof MENU_SHAPES)[number] | 'text'
+export type PlaceableShape = (typeof MENU_SHAPES)[number] | 'text' | 'sticky'
 
 const SHAPES: Record<PlaceableShape, ShapeInfo> = {
   text: { name: 'Text box', w: 200, h: 40, corners: BOX },
+  sticky: { name: 'Sticky note', w: 160, h: 160, color: 'yellow', corners: BOX },
   rectangle: { name: 'Rectangle', w: 160, h: 80, corners: BOX },
   rounded: ROUNDED,
   ellipse: {

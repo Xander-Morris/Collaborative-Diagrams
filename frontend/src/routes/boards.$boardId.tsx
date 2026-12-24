@@ -1,19 +1,25 @@
-import { useCallback, useEffect, useState } from 'react'
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { skipToken, useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, History } from 'lucide-react'
 import { requireUser } from '@/src/api/auth'
 import { boardQuery, useJoinBoard } from '@/src/api/boards'
+import { versionQuery } from '@/src/api/history'
 import { BoardCanvas } from '@/src/canvas/BoardCanvas'
 import { DrawingToolbar } from '@/src/canvas/DrawingToolbar'
 import { SettingsMenu } from '@/src/canvas/SettingsMenu'
+import { useShortcuts } from '@/src/canvas/shortcuts'
 import { useToolbarPosition } from '@/src/canvas/toolbarPosition'
 import type { ToolDrag } from '@/src/canvas/toolDrag'
 import { SELECT, useToolShortcuts, type Tool } from '@/src/canvas/tools'
 import { AccountMenu } from '@/src/components/AccountMenu'
+import { HistoryPanel } from '@/src/components/HistoryPanel'
 import { PeopleHere } from '@/src/components/PeopleHere'
 import { ShareMenu } from '@/src/components/ShareMenu'
-import type { SyncState } from '@/src/sync/engine'
+import { Button } from '@/src/components/ui/button'
+import { changesBetween } from '@/src/sync/document'
+import type { SubmitOptions, SyncState } from '@/src/sync/engine'
+import { PresenceStore } from '@/src/sync/presence'
 import type { Change } from '@/src/sync/protocol'
 import { useBoardSync } from '@/src/sync/useBoardSync'
 
@@ -25,6 +31,9 @@ export const Route = createFileRoute('/boards/$boardId')({
   component: BoardPage
 })
 
+/** Nobody is in the past, so old versions show no cursors or drags. */
+const NOBODY = new PresenceStore()
+
 function BoardPage() {
   const { boardId } = Route.useParams()
   return <Editor key={boardId} boardId={boardId} />
@@ -33,8 +42,9 @@ function BoardPage() {
 function Editor({ boardId }: { boardId: string }) {
   const { data: board } = useSuspenseQuery(boardQuery(boardId))
   const [notice, setNotice] = useState<string | null>(null)
-  const { document, status, role, pending, submit, presence, reporter } = useBoardSync(boardId, (_reason, message) =>
-    setNotice(message)
+  const { document, status, role, pending, canUndo, canRedo, submit, undo, redo, presence, reporter } = useBoardSync(
+    boardId,
+    (_reason, message) => setNotice(message)
   )
   const editable = (role ?? board.role) !== 'viewer' && status !== 'lost' && status !== 'logged-out'
 
@@ -47,16 +57,57 @@ function Editor({ boardId }: { boardId: string }) {
   const [toolbarPosition, setToolbarPosition] = useToolbarPosition()
   const [chosenTool, setTool] = useState<Tool>(SELECT)
   const [drag, setDrag] = useState<ToolDrag | null>(null)
-  const tool = editable ? chosenTool : SELECT
-  useToolShortcuts(editable, setTool)
+
+  const [historyOpen, setHistoryOpen] = useState(false)
+  /** The version on the canvas in place of the live board. */
+  const [chosenVersion, setChosenVersion] = useState<number | null>(null)
+  const showHistory = editable && historyOpen
+  const viewing = showHistory ? chosenVersion : null
+  const version = useQuery({
+    ...versionQuery(boardId, viewing ?? 0),
+    ...(viewing === null && { queryFn: skipToken })
+  })
+  const drawable = editable && viewing === null
+  const tool = drawable ? chosenTool : SELECT
+  useToolShortcuts(drawable, setTool)
 
   const edit = useCallback(
-    (changes: Change[]) => {
+    (changes: Change[], options?: SubmitOptions) => {
       setNotice(null)
-      submit(changes)
+      submit(changes, options)
     },
     [submit]
   )
+
+  const history = useMemo(
+    () => ({
+      canUndo,
+      canRedo,
+      undo: () => {
+        setNotice(null)
+        undo()
+      },
+      redo: () => {
+        setNotice(null)
+        redo()
+      }
+    }),
+    [canUndo, canRedo, undo, redo]
+  )
+  useShortcuts(drawable, { 'mod+z': history.undo, 'mod+shift+z': history.redo, 'mod+y': history.redo })
+
+  const closeHistory = () => {
+    setHistoryOpen(false)
+    setChosenVersion(null)
+  }
+  const past = viewing === null ? undefined : version.data
+  const restore =
+    past &&
+    (() => {
+      // An ordinary edit, so others see it happen and it can be undone.
+      edit(changesBetween(document, past))
+      closeHistory()
+    })
 
   return (
     <div className="flex h-svh flex-col">
@@ -70,6 +121,18 @@ function Editor({ boardId }: { boardId: string }) {
         </p>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <PeopleHere presence={presence} />
+          {editable && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="History"
+              title="History"
+              aria-expanded={historyOpen}
+              onClick={() => (historyOpen ? closeHistory() : setHistoryOpen(true))}
+            >
+              <History />
+            </Button>
+          )}
           {editable && <SettingsMenu toolbarPosition={toolbarPosition} onToolbarPositionChange={setToolbarPosition} />}
           {status !== 'lost' && <ShareMenu board={board} />}
           <AccountMenu />
@@ -80,20 +143,40 @@ function Editor({ boardId }: { boardId: string }) {
           Your last change was undone. {notice}.
         </p>
       )}
-      <main className="relative min-h-0 flex-1">
-        <BoardCanvas
-          document={document}
-          editable={editable}
-          tool={tool}
-          setTool={setTool}
-          drag={drag}
-          onDragEnd={() => setDrag(null)}
-          submit={edit}
-          presence={presence}
-          reporter={reporter}
-        />
-        {editable && <DrawingToolbar tool={tool} setTool={setTool} onDragStart={setDrag} position={toolbarPosition} />}
-      </main>
+      <div className="flex min-h-0 flex-1">
+        <main className="relative min-w-0 flex-1">
+          <BoardCanvas
+            document={past ?? document}
+            editable={drawable}
+            tool={tool}
+            setTool={setTool}
+            drag={drag}
+            onDragEnd={() => setDrag(null)}
+            submit={edit}
+            presence={past ? NOBODY : presence}
+            reporter={reporter}
+          />
+          {drawable && (
+            <DrawingToolbar
+              tool={tool}
+              setTool={setTool}
+              onDragStart={setDrag}
+              position={toolbarPosition}
+              history={history}
+            />
+          )}
+        </main>
+        {showHistory && (
+          <HistoryPanel
+            boardId={boardId}
+            viewing={viewing}
+            onView={setChosenVersion}
+            onRestore={restore}
+            error={version.error}
+            onClose={closeHistory}
+          />
+        )}
+      </div>
     </div>
   )
 }

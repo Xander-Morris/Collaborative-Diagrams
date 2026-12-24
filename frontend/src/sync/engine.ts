@@ -1,5 +1,6 @@
 import type { Role } from '../api/boards'
 import { applyChanges, toDocument, type BoardDocument } from './document'
+import { History, stepBetween, type Step } from './history'
 import { PresenceStore } from './presence'
 import {
   CLOSE_NOT_FOUND,
@@ -45,6 +46,8 @@ export type SyncState = {
   role: Role | null
   /** How many edits the server hasn't confirmed. */
   pending: number
+  canUndo: boolean
+  canRedo: boolean
 }
 
 type Options = {
@@ -54,12 +57,19 @@ type Options = {
   random?: () => number
 }
 
+export type SubmitOptions = {
+  /** Makes this part of the last edit, so that both are undone together. */
+  amend?: boolean
+}
+
 type Pending = { opId: string; changes: Change[] }
 
 const RETRY_BASE_MS = 500
 const RETRY_MAX_MS = 15_000
 const PING_EVERY_MS = 25_000
 const PONG_WITHIN_MS = 10_000
+/** Keeps operations below the server's limits on changes and message size. */
+const MAX_CHANGES = 400
 
 /**
  * Keeps one board in sync. Knows nothing about React or the DOM.
@@ -76,7 +86,15 @@ export class SyncEngine {
   /** Null until the first welcome. */
   private seq: number | null = null
   private pending: Pending[] = []
-  private state: SyncState = { document: this.confirmed, status: 'stopped', role: null, pending: 0 }
+  private readonly history = new History()
+  private state: SyncState = {
+    document: this.confirmed,
+    status: 'stopped',
+    role: null,
+    pending: 0,
+    canUndo: false,
+    canRedo: false
+  }
 
   private socket: Socket | null = null
   /** Goes up whenever a connection starts or ends, so late events from an old one can be ignored. */
@@ -112,12 +130,41 @@ export class SyncEngine {
   }
 
   /** Applies an edit locally at once and sends it when connected. */
-  submit(changes: Change[]) {
-    if (changes.length === 0) return
-    const operation = { opId: crypto.randomUUID(), changes }
-    this.pending.push(operation)
-    this.update({ document: applyChanges(this.state.document, changes), pending: this.pending.length })
-    if (this.state.status === 'live') this.send({ type: 'submit', ...operation })
+  submit(changes: Change[], { amend = false }: SubmitOptions = {}) {
+    if (changes.length > 0) this.edit(changes, (step) => this.history.record(step, amend))
+  }
+
+  /** Takes back this person's last edit, except where others have changed the same things since. */
+  undo() {
+    const changes = this.history.undo(this.state.document)
+    if (changes) this.edit(changes, (step) => this.history.undone(step))
+    else this.update({})
+  }
+
+  redo() {
+    const changes = this.history.redo(this.state.document)
+    if (changes) this.edit(changes, (step) => this.history.redone(step))
+    else this.update({})
+  }
+
+  private edit(changes: Change[], remember: (step: Step) => void) {
+    const operations: Pending[] = []
+    for (let start = 0; start < changes.length; start += MAX_CHANGES) {
+      operations.push({ opId: crypto.randomUUID(), changes: changes.slice(start, start + MAX_CHANGES) })
+    }
+    this.pending.push(...operations)
+    const document = applyChanges(this.state.document, changes)
+    remember(
+      stepBetween(
+        this.state.document,
+        document,
+        operations.map(({ opId }) => opId)
+      )
+    )
+    this.update({ document, pending: this.pending.length })
+    if (this.state.status === 'live') {
+      for (const operation of operations) this.send({ type: 'submit', ...operation })
+    }
   }
 
   /** Tells others what this person is doing. Skipped while offline, since it would be out of date by the time it arrived. */
@@ -184,6 +231,7 @@ export class SyncEngine {
         break
       case 'rejected':
         this.pending = this.pending.filter((operation) => operation.opId !== message.opId)
+        this.history.forget(message.opId)
         this.rebase()
         if (message.reason !== 'stale') this.options.onRejected?.(message.reason, message.message)
         break
@@ -254,7 +302,8 @@ export class SyncEngine {
   }
 
   private update(change: Partial<SyncState>) {
-    this.state = { ...this.state, ...change }
+    const { canUndo, canRedo } = this.history
+    this.state = { ...this.state, ...change, canUndo, canRedo }
     this.listeners.forEach((listener) => listener())
   }
 }

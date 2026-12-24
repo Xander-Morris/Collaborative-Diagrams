@@ -1,7 +1,7 @@
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import { Menu } from '@base-ui/react/menu'
 import { Toolbar } from '@base-ui/react/toolbar'
-import { MousePointer2, MoveUpRight, Shapes, Type } from 'lucide-react'
+import { MousePointer2, MoveUpRight, Redo2, Shapes, StickyNote, Type, Undo2 } from 'lucide-react'
 import { cn } from '@/src/lib/utils'
 import { MENU_SHAPES, shapeInfo, shapePath, type PlaceableShape } from './shapes'
 import type { ToolbarPosition } from './toolbarPosition'
@@ -29,9 +29,10 @@ type Props = {
   /** Called when a tool is dragged out of the toolbar. */
   onDragStart: (drag: ToolDrag) => void
   position: ToolbarPosition
+  history: { canUndo: boolean; canRedo: boolean; undo: () => void; redo: () => void }
 }
 
-export function DrawingToolbar({ tool, setTool, onDragStart, position }: Props) {
+export function DrawingToolbar({ tool, setTool, onDragStart, position, history }: Props) {
   const vertical = position === 'left' || position === 'right'
   const placing = tool.type === 'place' ? tool.shape : null
   const side = MENU_SIDE[position]
@@ -68,9 +69,21 @@ export function DrawingToolbar({ tool, setTool, onDragStart, position }: Props) 
       >
         <Type />
       </ToolButton>
+      <ToolButton
+        label="Sticky note"
+        shortcut="N"
+        active={placing === 'sticky'}
+        {...picks({ type: 'place', shape: 'sticky' })}
+      >
+        <StickyNote />
+      </ToolButton>
 
       <Menu.Root {...menu('shapes')}>
-        <ToolButton label="Shapes" active={placing !== null && placing !== 'text'} render={<Menu.Trigger />}>
+        <ToolButton
+          label="Shapes"
+          active={placing !== null && placing !== 'text' && placing !== 'sticky'}
+          render={<Menu.Trigger />}
+        >
           <Shapes />
         </ToolButton>
         <ToolMenu side={side}>
@@ -104,28 +117,41 @@ export function DrawingToolbar({ tool, setTool, onDragStart, position }: Props) 
           ))}
         </ToolMenu>
       </Menu.Root>
+
+      <Toolbar.Separator className={cn('bg-border', vertical ? 'mx-1 h-px' : 'my-1 w-px')} />
+      <ToolButton label="Undo" shortcut="Ctrl+Z" disabled={!history.canUndo} onClick={history.undo}>
+        <Undo2 />
+      </ToolButton>
+      <ToolButton label="Redo" shortcut="Ctrl+Shift+Z" disabled={!history.canRedo} onClick={history.redo}>
+        <Redo2 />
+      </ToolButton>
     </Toolbar.Root>
   )
 }
 
 type ToolButtonProps = Pick<
   ComponentProps<typeof Toolbar.Button>,
-  'onClick' | 'onPointerDown' | 'render' | 'children'
+  'onClick' | 'onPointerDown' | 'render' | 'children' | 'disabled'
 > & {
   label: string
   shortcut?: string
-  active: boolean
+  /** Whether it is on, for buttons that can be. */
+  active?: boolean
 }
 
-function ToolButton({ label, shortcut, active, ...props }: ToolButtonProps) {
+export function ToolButton({ label, shortcut, active, disabled, onClick, ...props }: ToolButtonProps) {
   return (
     <Toolbar.Button
       aria-label={label}
       aria-pressed={active}
-      aria-keyshortcuts={shortcut}
+      // The library's own `disabled` swallows every key while the button has focus, including Redo's right after
+      // clicking Undo for the last time.
+      aria-disabled={disabled}
+      onClick={disabled ? undefined : onClick}
+      aria-keyshortcuts={shortcut?.replace('Ctrl', 'Control')}
       title={shortcut ? `${label} (${shortcut})` : label}
       className={cn(
-        'grid size-9 touch-none place-items-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-heading focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted data-popup-open:text-heading [&_svg]:size-4.5',
+        'grid size-9 touch-none place-items-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-heading focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted data-popup-open:text-heading aria-disabled:pointer-events-none aria-disabled:opacity-40 [&_svg]:size-4.5',
         active && 'bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground'
       )}
       {...props}

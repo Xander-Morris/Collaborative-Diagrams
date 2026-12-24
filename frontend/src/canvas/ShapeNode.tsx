@@ -18,15 +18,18 @@ export const ShapeNode = memo(function ShapeNode({
 }: NodeProps<ShapeNodeType>) {
   const { editing, resizable, finishEditing, resize } = useCanvas()
   const isText = element.shape === 'text'
+  const isSticky = element.shape === 'sticky'
   // The editor and the label share these, so text doesn't jump when typing starts.
   const text = cn('w-full px-3 py-2 text-sm/5 wrap-break-word whitespace-pre-wrap', !isText && 'text-center')
 
   return (
     <div
+      data-color={element.color}
       className={cn(
-        'flex size-full justify-center text-heading',
+        'shape-color flex size-full justify-center text-heading',
         isText ? 'items-start' : 'items-center',
         element.shape === 'triangle' && 'items-end',
+        isText && 'text-(--shape-text)',
         isText && selected && 'rounded-sm outline outline-brand'
       )}
     >
@@ -34,7 +37,12 @@ export const ShapeNode = memo(function ShapeNode({
         <svg className="absolute inset-0 size-full overflow-visible" aria-hidden>
           <path
             d={shapePath(element.shape, width, height)}
-            className={cn('fill-card stroke-[1.5]', selected ? 'stroke-brand' : 'stroke-muted-foreground')}
+            className={cn(
+              'fill-(--shape-fill) stroke-[1.5]',
+              // Sticky notes look like paper, with a shadow instead of an outline.
+              isSticky && 'drop-shadow-md',
+              selected ? 'stroke-brand' : isSticky ? 'stroke-none' : 'stroke-(--shape-line)'
+            )}
             strokeLinejoin="round"
           />
         </svg>

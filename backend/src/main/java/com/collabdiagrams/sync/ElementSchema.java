@@ -30,7 +30,8 @@ final class ElementSchema {
 	private static final Map<String, Map<String, Predicate<JsonNode>>> KINDS = Map.of(
 			"node", Map.of(
 					"shape", oneOf("service", "database", "queue", "cache", "client", "external", "group", "text",
-							"rectangle", "ellipse", "diamond", "rounded", "triangle", "parallelogram", "hexagon"),
+							"rectangle", "ellipse", "diamond", "rounded", "triangle", "parallelogram", "hexagon",
+							"sticky"),
 					"x", POSITION, "y", POSITION, "w", SIZE, "h", SIZE,
 					"label", LABEL,
 					"color", matching("[a-z]{1,20}"),

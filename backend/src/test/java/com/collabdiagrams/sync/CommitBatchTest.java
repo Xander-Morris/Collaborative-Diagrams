@@ -116,6 +116,16 @@ class CommitBatchTest extends IntegrationTest {
 	}
 
 	@Test
+	void editsToABoardThatWasJustDeletedAreRefused() throws Exception {
+		// This room wasn't told, as when the edit is already on its way.
+		assertThat(adasAccount.delete("/api/boards/" + board).status()).isEqualTo(204);
+		var edit = submit(ada, create(node("late")));
+		var refused = ada.next("rejected");
+		assertThat(opId(refused)).isEqualTo(edit.toString());
+		assertThat(refused.get("reason").stringValue()).isEqualTo("forbidden");
+	}
+
+	@Test
 	void waitingEditsAreSavedTogetherInTheOrderTheyArrived() throws Exception {
 		whileBusy(() -> {
 			for (int i = 1; i <= 10; i++) {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import {
   Background,
   ConnectionMode,
@@ -13,14 +13,18 @@ import {
 import './canvas.css'
 import type { BoardDocument } from '@/src/sync/document'
 import type { PresenceReporter, PresenceStore } from '@/src/sync/presence'
+import type { SubmitOptions } from '@/src/sync/engine'
 import type { Change, ConnectorElement, Element, NodeElement } from '@/src/sync/protocol'
 import { CanvasContext } from './CanvasContext'
+import { centerOfAll, copiesOf, textBoxFor, useClipboard, withConnectors } from './clipboard'
 import { Cursors } from './Cursors'
 import { ConnectorEdge, DraftConnector, type ConnectorEdgeType } from './Connector'
 import { ShapeNode, type ShapeNodeType } from './ShapeNode'
 import type { Point } from './geometry'
+import { SelectionBar } from './SelectionBar'
 import { shapeInfo, type PlaceableShape } from './shapes'
-import { frontZ } from './stacking'
+import { useShortcuts } from './shortcuts'
+import { backZ, frontZ, inOrder, nextZ, previousZ } from './stacking'
 import type { ToolDrag } from './toolDrag'
 import { ToolGhost, type OnDrop } from './ToolGhost'
 import { SELECT, type Tool } from './tools'
@@ -37,7 +41,7 @@ type Props = {
   drag: ToolDrag | null
   onDragEnd: () => void
   /** Must keep its identity between renders, or every shape redraws on every change. */
-  submit: (changes: Change[]) => void
+  submit: (changes: Change[], options?: SubmitOptions) => void
   /** What other people are doing. */
   presence: PresenceStore
   /** Tells them what this person is doing. */
@@ -82,10 +86,6 @@ const toEdge = cached((element: ConnectorElement): ConnectorEdgeType => ({
   ariaLabel: element.label ? `Connector: ${element.label}` : 'Connector'
 }))
 
-function inOrder<E extends Element>(elements: E[]): E[] {
-  return elements.sort((a, b) => (a.z === b.z ? (a.id < b.id ? -1 : 1) : a.z < b.z ? -1 : 1))
-}
-
 function without<T>(map: ReadonlyMap<string, T>, key: string): ReadonlyMap<string, T> {
   if (!map.has(key)) return map
   const next = new Map(map)
@@ -103,9 +103,14 @@ export function BoardCanvas(props: Props) {
 
 function Canvas({ document, editable, tool, setTool, drag, onDragEnd, submit, presence, reporter }: Props) {
   const flow = useReactFlow()
+  const canvas = useRef<HTMLDivElement>(null)
   // These belong to this viewer, so they stay out of the shared document.
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [editing, setEditing] = useState<string | null>(null)
+  /** Just placed and still being typed in. Undo treats placing it and typing in it as one step. */
+  const fresh = useRef<string | null>(null)
+  /** Where the pointer is on the board, if it is over it. */
+  const pointer = useRef<Point | null>(null)
   /** Half-finished drags and resizes. */
   const [drafts, setDrafts] = useState<ReadonlyMap<string, Partial<Frame>>>(new Map())
 
@@ -204,9 +209,9 @@ function Canvas({ document, editable, tool, setTool, drag, onDragEnd, submit, pr
     submit([...ids, ...connectors.map((edge) => edge.id)].map((id) => ({ type: 'delete', id })))
   }
 
-  /** Puts a new shape on the board, selected. Text boxes are ready to type in. */
+  /** Puts a new shape on the board, selected. Text boxes and sticky notes are ready to type in. */
   const create = (shape: PlaceableShape, { x, y }: Point) => {
-    const { w, h } = shapeInfo(shape)
+    const { w, h, color = 'slate' } = shapeInfo(shape)
     const id = crypto.randomUUID()
     const element: NodeElement = {
       id,
@@ -217,14 +222,80 @@ function Canvas({ document, editable, tool, setTool, drag, onDragEnd, submit, pr
       w,
       h,
       label: '',
-      color: 'slate',
+      color,
       z: frontZ(document)
     }
     submit([{ type: 'create', element }])
     setSelected(new Set([id]))
-    if (shape === 'text') setEditing(id)
+    if (shape === 'text' || shape === 'sticky') {
+      fresh.current = id
+      setEditing(id)
+    }
     setTool(SELECT)
   }
+
+  const chosen = useMemo(() => [...selected].flatMap((id) => document.get(id) ?? []), [document, selected])
+
+  const add = (elements: Element[]) => {
+    submit(elements.map((element) => ({ type: 'create', element })))
+    setSelected(new Set(elements.map(({ id }) => id)))
+    setTool(SELECT)
+  }
+
+  const duplicate = () => {
+    const copies = copiesOf(withConnectors(document, selected), { x: 24, y: 24 }, document)
+    if (copies.length > 0) add(copies)
+  }
+
+  const removeChosen = () => submit(chosen.map(({ id }) => ({ type: 'delete', id })))
+
+  /** Restacks the selected shapes, keeping their order among themselves. */
+  const restack = (nodes: NodeElement[], first: string, next: (z: string) => string) => {
+    let z = first
+    submit(
+      nodes.map(({ id }) => {
+        const change: Change = { type: 'update', id, props: { z } }
+        z = next(z)
+        return change
+      })
+    )
+  }
+  const chosenNodes = () => inOrder(chosen.filter((element) => element.kind === 'node'))
+  const toFront = () => restack(chosenNodes(), frontZ(document), nextZ)
+  const toBack = () => restack(chosenNodes().reverse(), backZ(document), previousZ)
+
+  useShortcuts(editable, {
+    'mod+a': () => {
+      setSelected(new Set(document.keys()))
+      setTool(SELECT)
+    },
+    'mod+d': duplicate,
+    ']': toFront,
+    '[': toBack
+  })
+
+  /** Pasting puts things under the pointer, or in the middle of the screen when it is elsewhere. */
+  const pastePoint = (): Point => {
+    if (pointer.current) return pointer.current
+    const { x, y, width, height } = canvas.current!.getBoundingClientRect()
+    return flow.screenToFlowPosition({ x: x + width / 2, y: y + height / 2 })
+  }
+
+  useClipboard(editable, {
+    copy: () => withConnectors(document, selected),
+    cut: removeChosen,
+    paste: (elements) => {
+      const from = centerOfAll(elements)
+      const to = pastePoint()
+      add(copiesOf(elements, { x: to.x - from.x, y: to.y - from.y }, document))
+    },
+    pasteText: (text) => {
+      const box = textBoxFor(text)
+      const { x, y } = pastePoint()
+      const place = { id: crypto.randomUUID(), x: x - box.w / 2, y: y - box.h / 2, z: frontZ(document) }
+      add([{ kind: 'node', shape: 'text', color: 'slate', ...box, ...place }])
+    }
+  })
 
   const createAtClick = (shape: PlaceableShape, event: MouseEvent) => {
     const { w, h } = shapeInfo(shape)
@@ -282,14 +353,16 @@ function Canvas({ document, editable, tool, setTool, drag, onDragEnd, submit, pr
       resizable: editable && selecting,
       finishEditing: (element: Element, label: string, height: number) => {
         setEditing(null)
+        const amend = fresh.current === element.id
+        fresh.current = null
         if (element.kind === 'node' && element.shape === 'text') {
           // An empty text box would be invisible.
-          if (!label.trim()) submit([{ type: 'delete', id: element.id }])
+          if (!label.trim()) submit([{ type: 'delete', id: element.id }], { amend })
           else if (label !== element.label) {
-            submit([{ type: 'update', id: element.id, props: { label, h: Math.max(element.h, height) } }])
+            submit([{ type: 'update', id: element.id, props: { label, h: Math.max(element.h, height) } }], { amend })
           }
         } else if (label !== element.label) {
-          submit([{ type: 'update', id: element.id, props: { label } }])
+          submit([{ type: 'update', id: element.id, props: { label } }], { amend })
         }
       },
       resize: (id: string, { x, y, width, height }: { x: number; y: number; width: number; height: number }) =>
@@ -324,6 +397,7 @@ function Canvas({ document, editable, tool, setTool, drag, onDragEnd, submit, pr
   return (
     <CanvasContext value={actions}>
       <ReactFlow
+        ref={canvas}
         className={tool.type === 'place' ? 'placing' : undefined}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
@@ -334,12 +408,20 @@ function Canvas({ document, editable, tool, setTool, drag, onDragEnd, submit, pr
         onDelete={onDelete}
         onPaneClick={(event) => tool.type === 'place' && createAtClick(tool.shape, event)}
         onDoubleClick={onDoubleClick}
-        onPointerMove={(event) => reporter.cursor(flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }))}
-        onPointerLeave={() => reporter.cursor(null)}
+        onPointerMove={(event) => {
+          pointer.current = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
+          reporter.cursor(pointer.current)
+        }}
+        onPointerLeave={() => {
+          pointer.current = null
+          reporter.cursor(null)
+        }}
         onNodeDoubleClick={(_event, node) => edit(node.id)}
         onEdgeDoubleClick={(_event, edge) => edit(edge.id)}
         nodesDraggable={editable && selecting}
         elementsSelectable={selecting}
+        // Otherwise selected shapes jump in front, which hides what stacking them does.
+        elevateNodesOnSelect={false}
         nodesConnectable={editable && tool.type === 'connect'}
         connectionMode={ConnectionMode.Loose}
         connectionLineComponent={DraftConnector}
@@ -355,6 +437,17 @@ function Canvas({ document, editable, tool, setTool, drag, onDragEnd, submit, pr
         <Background />
         <Controls showInteractive={false} />
         <Cursors presence={presence} />
+        {editable && selecting && !editing && drafts.size === 0 && chosen.length > 0 && (
+          <SelectionBar
+            elements={chosen}
+            document={document}
+            submit={submit}
+            onFront={toFront}
+            onBack={toBack}
+            onDuplicate={duplicate}
+            onDelete={removeChosen}
+          />
+        )}
         {editable && drag && <ToolGhost {...drag} onEnd={drop} />}
       </ReactFlow>
     </CanvasContext>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { connectToBoard } from './connect'
-import { SyncEngine, type SyncState } from './engine'
+import { SyncEngine, type SubmitOptions, type SyncState } from './engine'
 import { PresenceReporter } from './presence'
 import type { Change, RejectionReason } from './protocol'
 
@@ -38,6 +38,8 @@ export function useBoardSync(boardId: string, onRejected: (reason: RejectionReas
     }
   }, [engine])
 
-  const submit = useCallback((changes: Change[]) => engine.submit(changes), [engine])
-  return { ...state, submit, presence: engine.presence, reporter }
+  const submit = useCallback((changes: Change[], options?: SubmitOptions) => engine.submit(changes, options), [engine])
+  const undo = useCallback(() => engine.undo(), [engine])
+  const redo = useCallback(() => engine.redo(), [engine])
+  return { ...state, submit, undo, redo, presence: engine.presence, reporter }
 }

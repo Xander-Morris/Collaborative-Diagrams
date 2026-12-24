@@ -8,6 +8,7 @@ import { useToolbarPosition } from '@/src/canvas/toolbarPosition'
 import { SELECT, useToolShortcuts, type Tool } from '@/src/canvas/tools'
 
 const onDragStart = vi.fn()
+const history = { canUndo: true, canRedo: false, undo: vi.fn(), redo: vi.fn() }
 
 function Harness({ shortcuts = true }) {
   const [tool, setTool] = useState<Tool>(SELECT)
@@ -15,7 +16,7 @@ function Harness({ shortcuts = true }) {
   useToolShortcuts(shortcuts, setTool)
   return (
     <>
-      <DrawingToolbar tool={tool} setTool={setTool} onDragStart={onDragStart} position={position} />
+      <DrawingToolbar tool={tool} setTool={setTool} onDragStart={onDragStart} position={position} history={history} />
       <SettingsMenu toolbarPosition={position} onToolbarPositionChange={setPosition} />
       <input aria-label="Elsewhere" />
       <output>{JSON.stringify(tool)}</output>
@@ -37,6 +38,15 @@ test('the shapes menu picks a shape to place', async () => {
   expect(tool()).toEqual({ type: 'place', shape: 'diamond' })
   expect(screen.getByRole('button', { name: 'Shapes' })).toHaveAttribute('aria-pressed', 'true')
   expect(screen.getByRole('button', { name: 'Select' })).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('undo and redo work only when there is something to undo or redo', async () => {
+  render(<Harness />)
+  await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+  expect(history.undo).toHaveBeenCalledOnce()
+  expect(screen.getByRole('button', { name: 'Redo' })).toHaveAttribute('aria-disabled', 'true')
+  await userEvent.click(screen.getByRole('button', { name: 'Redo' }), { pointerEventsCheck: 0 })
+  expect(history.redo).not.toHaveBeenCalled()
 })
 
 test('letters switch tools, except while typing', async () => {
