@@ -70,9 +70,9 @@ while they are dragged or resized. Text appears when someone finishes typing.
 Edits made offline are sent on reconnecting. Role changes reach open boards at once.
 
 Pointers and half-finished drags travel over the same connection as edits, but are never saved. Each update replaces the
-last, so the server skips them for anyone whose connection is falling behind. They only reach people connected to the
-same server, which matters if the backend ever runs as several. `sync/presence.ts` handles them in the browser, and
-`sync/Room` on the server.
+last, so the server skips them for anyone whose connection is falling behind. `sync/presence.ts` handles them in the
+browser, and `sync/Room` on the server. All of this also works between people connected to different servers, as
+[SeveralServers.md](SeveralServers.md) explains.
 
 ## Not there yet
 

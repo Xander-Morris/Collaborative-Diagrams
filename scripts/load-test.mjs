@@ -8,13 +8,14 @@ import { join } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-const API = process.env.API_URL ?? 'http://localhost:8080'
+// Several servers sharing a database can be given, separated by commas. People on a board are spread across them.
+const SERVERS = (process.env.API_URL ?? 'http://localhost:8080').split(',')
 const MAIL = process.env.MAIL_FOLDER ?? join(import.meta.dirname, '../.local/mail')
 const setting = (name, fallback) => Number(process.env[name] ?? fallback)
 
 const cookies = new Map()
-async function request(method, path, body) {
-  const response = await fetch(API + path, {
+async function request(method, path, body, server = SERVERS[0]) {
+  const response = await fetch(server + path, {
     method,
     headers: {
       'Content-Type': 'application/json',
@@ -45,9 +46,9 @@ async function signUp() {
 const newBoard = async () => (await request('POST', '/api/boards', { title: 'Load test' })).id
 
 /** Connects, and resolves once the board has arrived. `openedIn` is the milliseconds from hello until then. */
-async function open(board, onMessage = () => {}) {
-  const { ticket } = await request('POST', `/api/boards/${board}/ticket`)
-  const socket = new WebSocket(`${API.replace(/^http/, 'ws')}/ws`)
+async function open(board, onMessage = () => {}, server = SERVERS[0]) {
+  const { ticket } = await request('POST', `/api/boards/${board}/ticket`, undefined, server)
+  const socket = new WebSocket(`${server.replace(/^http/, 'ws')}/ws`)
   return new Promise((resolve, reject) => {
     let started
     socket.onopen = () => {
@@ -86,10 +87,12 @@ async function live() {
   const total = boards * people
   console.log(`${total} people on ${boards} boards, each making ${rate} edits a second for ${seconds} seconds`)
 
-  /** When each edit was due to be sent, by operation. */
+  /** When each edit was due to be sent and to which server, by operation. */
   const sent = new Map()
   const own = []
   const others = []
+  /** The part of `others` that crossed from one server to another. */
+  const across = []
   const counts = { submitted: 0, rejected: 0, disconnected: 0 }
   let measuring = false
   let running = true
@@ -98,14 +101,20 @@ async function live() {
   for (let b = 0; b < boards; b++) ids.push(await newBoard())
   for (let start = 0; start < total; start += 25) {
     const batch = Array.from({ length: Math.min(25, total - start) }, async (_, i) => {
-      const client = { shape: `s${Math.floor((start + i) / boards)}`, mine: new Set() }
-      const { socket } = await open(ids[(start + i) % boards], (message, now) => {
+      const person = Math.floor((start + i) / boards)
+      const server = person % SERVERS.length
+      const client = { shape: `s${person}`, mine: new Set(), server }
+      const onMessage = (message, now) => {
         if (message.type === 'rejected') counts.rejected++
         if (message.type !== 'committed') return
-        const at = sent.get(message.opId)
         const isMine = client.mine.delete(message.opId)
-        if (at !== undefined) (isMine ? own : others).push(now - at)
-      })
+        const edit = sent.get(message.opId)
+        if (!edit) return
+        const took = now - edit.due
+        ;(isMine ? own : others).push(took)
+        if (edit.server !== server) across.push(took)
+      }
+      const { socket } = await open(ids[(start + i) % boards], onMessage, SERVERS[server])
       socket.onclose = () => running && counts.disconnected++
       client.socket = socket
       submit(socket, randomUUID(), [shape(client.shape)])
@@ -125,7 +134,7 @@ async function live() {
       const opId = randomUUID()
       client.mine.add(opId)
       if (measuring) {
-        sent.set(opId, due)
+        sent.set(opId, { due, server: client.server })
         counts.submitted++
       }
       submit(client.socket, opId, [move(client.shape)])
@@ -142,7 +151,11 @@ async function live() {
   loop.disable()
   running = false
   clients.forEach(({ socket }) => socket.close())
-  console.table({ 'own edit confirmed': percentiles(own), 'seen by others': percentiles(others) })
+  console.table({
+    'own edit confirmed': percentiles(own),
+    'seen by others': percentiles(others),
+    ...(SERVERS.length > 1 && { 'seen on another server': percentiles(across) })
+  })
   console.log({
     ...counts,
     unanswered: counts.submitted - own.length,

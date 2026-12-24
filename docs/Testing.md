@@ -26,8 +26,8 @@ Collaboration is simulated at each level, because each catches different mistake
 
 **On the server**, `CollaborationTest` connects several people to one board over real WebSockets. They move the same
 shape, delete what someone else is connecting to, lose edit access halfway, or all draw at once. Each person's screen is
-rebuilt only from the messages they received, and at the end all of them must match what a newcomer sees. One test puts
-people on two separate servers that share a database.
+rebuilt only from the messages they received, and at the end all of them must match what a newcomer sees. `PeersTest` does the same with two
+whole servers that share only a database, and with lost messages, a crashed server, and database connections cut.
 
 **In the app**, `collaboration.test.tsx` opens the whole app twice, as two people, on an in-memory server. Messages move
 only when the test says so, so it can decide exactly what each person had seen when they acted. That makes clashes

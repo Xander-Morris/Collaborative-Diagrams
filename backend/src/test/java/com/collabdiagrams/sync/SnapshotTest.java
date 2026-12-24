@@ -20,6 +20,7 @@ import static com.collabdiagrams.sync.Elements.node;
 import static com.collabdiagrams.sync.Elements.op;
 import static com.collabdiagrams.sync.Elements.update;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /** {@link IntegrationTest} takes a snapshot every 5 operations. */
 class SnapshotTest extends IntegrationTest {
@@ -64,7 +65,7 @@ class SnapshotTest extends IntegrationTest {
 
 	/** What a server that has never seen the board shows. */
 	private JsonNode openElsewhere() throws InterruptedException {
-		var room = new Room(board, boards, users, log, snapshots, committer, messages);
+		var room = new Room(board, boards, users, log, snapshots, committer, messages, mock(Peers.class));
 		var subscriber = new RecordingSubscriber(UUID.fromString(ada.userId()));
 		room.join(subscriber, null);
 		var snapshot = subscriber.next("welcome").get("snapshot");

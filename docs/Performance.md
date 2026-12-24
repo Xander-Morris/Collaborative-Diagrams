@@ -43,6 +43,22 @@ Nothing was lost, rejected, or disconnected in any run. Somewhere between 2,000 
 stops keeping up and edits wait in line. More database connections don't help: with 30 instead of 10, the median at 2,500
 rose to 879 ms. What does limit it hasn't been found yet.
 
+### On two servers
+
+The same test with two servers sharing one database, and the people on each board split evenly between them. The times are
+for edits that crossed from one server to the other. [SeveralServers.md](SeveralServers.md) explains how they get there.
+
+| Edits per second | Messages delivered per second | Median  | 95th percentile | 99th percentile |
+| ---------------- | ----------------------------- | ------- | --------------- | --------------- |
+| 1,000            | 10,000                        | 6.4 ms  | 15 ms           | 20 ms           |
+| 2,000            | 20,000                        | 11.7 ms | 29 ms           | 40 ms           |
+
+Nothing was lost here either. This shows what crossing servers costs, not that two servers can do twice as much: they
+shared one computer, and every edit still goes through the same database.
+
+The table for one server is from before servers talked to each other. Repeated afterwards, its medians were 4.9 ms and
+6.0 ms, and its 99th percentiles 40 ms and 26 ms, which is about how much runs differ anyway.
+
 ## Reading these numbers
 
 They come from one machine, a Ryzen 9 5900X running Windows, with the server, Postgres, and the load test all on it.
@@ -69,5 +85,7 @@ node scripts/load-test.mjs live   # many people at once
 | `SIZES`                               | 1000,10000,50000 | `cold`: edits in each board's history                                                  |
 | `TRIALS`                              | 9                | `cold`: times each board is opened                                                     |
 | `BOARDS`, `PEOPLE`, `RATE`, `SECONDS` | 50, 10, 2, 20    | `live`: boards, people on each, edits a second by each person, and how long to measure |
+
+To test several servers that share a database, list them all in `API_URL`, separated by commas.
 
 To see the time without snapshots, start the backend with `$env:SNAPSHOT_INTERVAL = "1000000000"`.

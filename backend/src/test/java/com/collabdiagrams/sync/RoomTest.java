@@ -41,7 +41,8 @@ class RoomTest {
 
 	private final Snapshots snapshots = mock(Snapshots.class);
 
-	private final Room room = new Room(boardId, boards, users, log, snapshots, null, new Messages(JsonMapper.shared()));
+	private final Room room = new Room(boardId, boards, users, log, snapshots, null,
+			new Messages(JsonMapper.shared()), mock(Peers.class));
 
 	@BeforeEach
 	void adaCanEdit() {
@@ -102,6 +103,18 @@ class RoomTest {
 		var subscriber = new RecordingSubscriber(ada);
 		room.join(subscriber, null);
 		assertThat(subscriber.closeStatus()).isEqualTo(CloseStatus.SERVER_ERROR);
+	}
+
+	@Test
+	void failingToCatchUpWithOtherServersIsTriedAgain() throws Exception {
+		var subscriber = new RecordingSubscriber(ada);
+		room.join(subscriber, null);
+		subscriber.next("welcome");
+		when(log.after(boardId, 0)).thenThrow(new IllegalStateException("database down"))
+			.thenReturn(List.of(operation(1)));
+		room.hear(new PeerMessage.Committed(boardId, 1));
+		room.hear(new PeerMessage.Committed(boardId, 1));
+		assertThat(subscriber.next("committed").get("seq").longValue()).isEqualTo(1);
 	}
 
 	@Test

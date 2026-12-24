@@ -31,6 +31,7 @@ public abstract class IntegrationTest {
 		registry.add("spring.mail.host", () -> "");
 		// Low, so that most tests with several edits also go through snapshots.
 		registry.add("app.snapshot-interval", () -> 5);
+		registry.add("app.peer-interval", () -> "1s");
 		registry.add("app.mail.folder", TestClient.MAIL::toString);
 		var url = System.getenv("TEST_DATABASE_URL");
 		if (url != null) {
@@ -45,6 +46,13 @@ public abstract class IntegrationTest {
 	/** A signed-out browser. */
 	protected TestClient anonymous() {
 		return new TestClient(port);
+	}
+
+	/** The same person, using the server on another port. */
+	protected static TestClient elsewhere(TestClient person, int port) {
+		var client = new TestClient(port);
+		client.logIn(person.email(), "correct horse");
+		return client;
 	}
 
 	/** Someone with an account and an email nobody else has. */

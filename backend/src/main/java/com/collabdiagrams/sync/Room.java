@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.stream.Stream;
 
 import com.collabdiagrams.auth.UserRepository;
 import com.collabdiagrams.board.Board;
@@ -18,9 +19,13 @@ import org.springframework.web.socket.CloseStatus;
 /**
  * The live copy of one board on this server. Everything runs on the room's own virtual thread in arrival order, so
  * fields need no locks and every subscriber sees operations in sequence. Correctness across servers, or across two
- * rooms briefly open for one board, comes from the database lock in {@link OperationCommitter}.
+ * rooms briefly open for one board, comes from the database lock in {@link OperationCommitter}. {@link Peers} only makes
+ * other servers notice sooner.
  */
 final class Room implements OperationCommitter.Replica {
+
+	/** A server that misses this many check-ins has probably crashed. */
+	private static final int MISSED_CHECK_INS = 3;
 
 	/** A returning client that missed more than this gets the whole board instead. */
 	private static final int MAX_CATCH_UP = 500;
@@ -41,10 +46,18 @@ final class Room implements OperationCommitter.Replica {
 
 	private final Messages messages;
 
+	private final Peers peers;
+
 	private final ExecutorService thread = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("room").factory());
 
 	/** Everyone connected, in the order they came. */
 	private final Map<Subscriber, Person> subscribers = new LinkedHashMap<>();
+
+	/** Who has the board open on each other server. */
+	private final Map<UUID, Elsewhere> elsewhere = new LinkedHashMap<>();
+
+	private record Elsewhere(List<Person> people, long heardAt) {
+	}
 
 	private BoardState state = new BoardState();
 
@@ -54,7 +67,7 @@ final class Room implements OperationCommitter.Replica {
 	private long snapshotSeq;
 
 	Room(UUID boardId, BoardRepository boards, UserRepository users, OperationLog log, Snapshots snapshots,
-			OperationCommitter committer, Messages messages) {
+			OperationCommitter committer, Messages messages, Peers peers) {
 		this.boardId = boardId;
 		this.boards = boards;
 		this.users = users;
@@ -62,6 +75,7 @@ final class Room implements OperationCommitter.Replica {
 		this.snapshots = snapshots;
 		this.committer = committer;
 		this.messages = messages;
+		this.peers = peers;
 	}
 
 	/** @param lastSeq the newest operation the client already has, or null if it is new here */
@@ -73,11 +87,7 @@ final class Room implements OperationCommitter.Replica {
 				subscriber.close(Subscriber.NOT_FOUND);
 				return;
 			}
-			if (seq == 0) {
-				loadSnapshot();
-			}
-			log.after(boardId, seq).forEach(this::deliver);
-			saveSnapshotIfDue();
+			catchUp();
 			var role = board.get().role();
 			subscriber.role(role);
 			if (lastSeq != null && lastSeq <= seq && seq - lastSeq <= MAX_CATCH_UP) {
@@ -91,6 +101,8 @@ final class Room implements OperationCommitter.Replica {
 			subscribers.put(subscriber, new Person(UUID.randomUUID(), subscriber.userId(), user.get().displayName(),
 					user.get().color()));
 			announcePeople();
+			// The first person here has yet to learn who is on other servers.
+			publishPeople(subscribers.size() == 1);
 		});
 	}
 
@@ -109,6 +121,9 @@ final class Room implements OperationCommitter.Replica {
 			var message = messages.presence(person, allowed);
 			subscribers.keySet().stream().filter(other -> other != subscriber)
 				.forEach(other -> other.sendIfKeepingUp(message));
+			if (!elsewhere.isEmpty()) {
+				peers.publish(new PeerMessage.Pointer(boardId, peers.server(), message));
+			}
 		});
 	}
 
@@ -119,6 +134,9 @@ final class Room implements OperationCommitter.Replica {
 				if (op.seq() > seq) {
 					deliver(op);
 					saveSnapshotIfDue();
+					if (!elsewhere.isEmpty()) {
+						peers.publish(new PeerMessage.Committed(boardId, seq));
+					}
 				}
 				else {
 					subscriber.send(messages.committed(op)); // A retry of something already delivered.
@@ -132,14 +150,68 @@ final class Room implements OperationCommitter.Replica {
 
 	/** Disconnects everyone whose access is no longer what they were told. */
 	void recheckAccess() {
-		thread.execute(() -> {
-			for (var subscriber : List.copyOf(subscribers.keySet())) {
-				var role = boards.find(boardId, subscriber.userId()).map(Board::role).orElse(null);
-				if (role != subscriber.role()) {
-					remove(subscriber);
-					subscriber.close(role == null ? Subscriber.NOT_FOUND : Subscriber.ACCESS_CHANGED);
-				}
+		background(this::removeOutdated);
+	}
+
+	private void removeOutdated() {
+		for (var subscriber : List.copyOf(subscribers.keySet())) {
+			var role = boards.find(boardId, subscriber.userId()).map(Board::role).orElse(null);
+			if (role != subscriber.role()) {
+				remove(subscriber);
+				subscriber.close(role == null ? Subscriber.NOT_FOUND : Subscriber.ACCESS_CHANGED);
 			}
+		}
+	}
+
+	/** Takes in what another server said. */
+	void hear(PeerMessage message) {
+		background(switch (message) {
+			case PeerMessage.Committed committed -> () -> catchUpTo(committed.seq());
+			case PeerMessage.People people -> () -> hearPeople(people);
+			case PeerMessage.Pointer pointer -> () -> hearPointer(pointer);
+			case PeerMessage.Access _ -> this::removeOutdated;
+		});
+	}
+
+	private void hearPointer(PeerMessage.Pointer pointer) {
+		// Otherwise a pointer could outlive the person it belongs to.
+		if (elsewhere.containsKey(pointer.server())) {
+			subscribers.keySet().forEach(subscriber -> subscriber.sendIfKeepingUp(pointer.message()));
+		}
+	}
+
+	private void hearPeople(PeerMessage.People said) {
+		var before = elsewhere.remove(said.server());
+		if (!said.people().isEmpty()) {
+			elsewhere.put(said.server(), new Elsewhere(said.people(), System.nanoTime()));
+		}
+		if (!said.people().equals(before == null ? List.of() : before.people())) {
+			announcePeople();
+		}
+		if (said.ask()) {
+			publishPeople(false);
+		}
+		catchUpTo(said.seq());
+	}
+
+	/** Makes up for anything other servers said while this one couldn't hear them. */
+	void rejoinPeers() {
+		recheckAccess();
+		background(() -> {
+			catchUp();
+			publishPeople(true);
+		});
+	}
+
+	/** Runs regularly, to make up for lost messages and notice servers that have gone. */
+	void checkIn() {
+		background(() -> {
+			publishPeople(false);
+			var expiry = peers.interval().multipliedBy(MISSED_CHECK_INS).toNanos();
+			if (elsewhere.values().removeIf(server -> System.nanoTime() - server.heardAt() > expiry)) {
+				announcePeople();
+			}
+			catchUp();
 		});
 	}
 
@@ -167,6 +239,21 @@ final class Room implements OperationCommitter.Replica {
 		seq = op.seq();
 		var message = messages.committed(op);
 		subscribers.keySet().forEach(subscriber -> subscriber.send(message));
+	}
+
+	private void catchUpTo(long newest) {
+		if (newest > seq) {
+			catchUp();
+		}
+	}
+
+	/** Delivers everything committed that this room doesn't have yet. */
+	private void catchUp() {
+		if (seq == 0) {
+			loadSnapshot();
+		}
+		log.after(boardId, seq).forEach(this::deliver);
+		saveSnapshotIfDue();
 	}
 
 	private void loadSnapshot() {
@@ -199,12 +286,35 @@ final class Room implements OperationCommitter.Replica {
 	private void remove(Subscriber subscriber) {
 		if (subscribers.remove(subscriber) != null) {
 			announcePeople();
+			publishPeople(false);
 		}
 	}
 
+	/** Tells everyone here who else has the board open, on any server. */
 	private void announcePeople() {
+		var everyone = Stream
+			.concat(subscribers.values().stream(), elsewhere.values().stream().flatMap(server -> server.people().stream()))
+			.toList();
 		subscribers.forEach((subscriber, self) -> subscriber
-			.send(messages.people(subscribers.values().stream().filter(person -> person != self).toList())));
+			.send(messages.people(everyone.stream().filter(person -> person != self).toList())));
+	}
+
+	private void publishPeople(boolean ask) {
+		peers.publish(
+				new PeerMessage.People(boardId, peers.server(), List.copyOf(subscribers.values()), seq, ask));
+	}
+
+	/** Runs something that no one subscriber asked for. */
+	private void background(Runnable task) {
+		thread.execute(() -> {
+			try {
+				task.run();
+			}
+			catch (RuntimeException ex) {
+				// Usually the database. The next check-in tries again.
+				logger.warn("Room {} could not keep up with other servers", boardId, ex);
+			}
+		});
 	}
 
 	private void run(Subscriber subscriber, Runnable task) {

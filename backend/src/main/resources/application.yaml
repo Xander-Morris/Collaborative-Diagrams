@@ -57,10 +57,13 @@ server:
 app:
   # Origins allowed to open WebSockets, comma separated. Empty means same origin only.
   allowed-origins: ${ALLOWED_ORIGINS:}
-  # Signs WebSocket tickets. Empty means a random key per process, so set it when running several instances.
+  # Signs WebSocket tickets. Empty means a random key per process, so set the same one
+  # everywhere when running several instances.
   ticket-secret: ${TICKET_SECRET:}
   # Operations between saved copies of a board. Opening a board replays at most about this many.
   snapshot-interval: ${SNAPSHOT_INTERVAL:500}
+  # How often servers with the same board open check in with each other, in case a message between them was lost.
+  peer-interval: ${PEER_INTERVAL:10s}
   mail:
     # Mail servers usually only accept an address they know you own.
     from: ${MAIL_FROM:${MAIL_USERNAME:}}

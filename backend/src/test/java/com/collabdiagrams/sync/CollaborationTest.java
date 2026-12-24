@@ -30,6 +30,7 @@ import static com.collabdiagrams.sync.Elements.node;
 import static com.collabdiagrams.sync.Elements.op;
 import static com.collabdiagrams.sync.Elements.update;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /** People working on one board at the same time, over real connections. Each ends by comparing everyone's screen. */
 class CollaborationTest extends IntegrationTest {
@@ -206,7 +207,7 @@ class CollaborationTest extends IntegrationTest {
 	@Test
 	void peopleOnDifferentServersEndWithTheSameBoard() throws Exception {
 		var boardId = UUID.fromString(board);
-		var elsewhere = new Room(boardId, boards, users, log, snapshots, committer, messages);
+		var elsewhere = new Room(boardId, boards, users, log, snapshots, committer, messages, mock(Peers.class));
 		var linElsewhere = new RecordingSubscriber(UUID.fromString(linsAccount.userId()));
 		elsewhere.join(linElsewhere, null);
 		assertThat(linElsewhere.next("welcome").at("/snapshot/seq").longValue()).isEqualTo(2);

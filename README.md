@@ -6,7 +6,7 @@ This app draws inspiration from Mural.
 In progress. Accounts, boards, sharing, live sync, and an editor with text boxes, shapes, and connectors
 work today. See [docs/Editor.md](docs/Editor.md) for how the editor works, and [docs/Accounts.md](docs/Accounts.md) for
 accounts and sharing, [docs/Testing.md](docs/Testing.md) for the tests, and [docs/Performance.md](docs/Performance.md)
-for load test results.
+for load test results, and [docs/SeveralServers.md](docs/SeveralServers.md) for running more than one backend.
 
 - `backend/`: Java 25, Spring Boot, PostgreSQL
 - `frontend/`: TypeScript, React, Vite, Tailwind CSS, TanStack Query and Router
