@@ -74,6 +74,8 @@ class PeersTest extends IntegrationTest {
 
 	private String board;
 
+	private int secondPort;
+
 	private SyncClient ada;
 
 	private SyncClient lin;
@@ -90,7 +92,7 @@ class PeersTest extends IntegrationTest {
 			args.add("--server.port=0");
 			second = new SpringApplicationBuilder(Application.class).run(args.toArray(String[]::new));
 		}
-		var secondPort = second.getEnvironment().getRequiredProperty("local.server.port", Integer.class);
+		secondPort = second.getEnvironment().getRequiredProperty("local.server.port", Integer.class);
 		adasAccount = account("Ada");
 		linsAccount = account("Lin");
 		board = adasAccount.createBoard("Together");
@@ -180,6 +182,29 @@ class PeersTest extends IntegrationTest {
 		assertThat(removed.status()).isEqualTo(204);
 		assertThat(lin.closeCode()).isEqualTo(Subscriber.NOT_FOUND.getCode());
 		awaitPeople(ada);
+	}
+
+	/** Whoever made the reset necessary may have the board open, or a ticket they haven't used yet. */
+	@Test
+	void resettingAPasswordDisconnectsThatPersonFromEveryServer() {
+		var here = SyncClient.join(port, linsAccount, board, null);
+		here.next("welcome");
+		var intruder = elsewhere(linsAccount, secondPort);
+		var unused = intruder.post("/api/boards/" + board + "/ticket", null).text("ticket");
+
+		linsAccount.resetPassword();
+		assertThat(lin.closeCode()).isEqualTo(Subscriber.ACCESS_CHANGED.getCode());
+		assertThat(here.closeCode()).isEqualTo(Subscriber.ACCESS_CHANGED.getCode());
+		assertThat(intruder.post("/api/boards/" + board + "/ticket", null).status()).isEqualTo(401);
+		var late = SyncClient.connect(secondPort);
+		late.send(Map.of("type", "hello", "ticket", unused));
+		assertThat(late.closeCode()).isEqualTo(Subscriber.ACCESS_CHANGED.getCode());
+
+		var back = SyncClient.join(port, linsAccount, board, null);
+		back.next("welcome");
+		ada.submit(op(create(node("a"))));
+		ada.next("committed");
+		back.next("committed");
 	}
 
 	@Test

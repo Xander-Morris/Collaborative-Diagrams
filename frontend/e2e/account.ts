@@ -13,7 +13,7 @@ export async function emailedCode(email: string) {
   const file = join(process.env.MAIL_FOLDER ?? '../.local/mail', `${encodeURIComponent(email)}.txt`)
   let code: string | undefined
   await expect(async () => {
-    code = (await readFile(file, 'utf8')).match(/code is (\d{6})/)?.[1]
+    code = (await readFile(file, 'utf8')).match(/code is (\d+)/)?.[1]
     expect(code).toBeDefined()
   }).toPass({ timeout: 10_000 })
   return code!

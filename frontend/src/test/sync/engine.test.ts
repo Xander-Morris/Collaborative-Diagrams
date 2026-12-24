@@ -1,6 +1,6 @@
 import * as fc from 'fast-check'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { AccessLostError, SyncEngine } from '@/src/sync/engine'
+import { AccessLostError, LoggedOutError, SyncEngine } from '@/src/sync/engine'
 import { connector, create, move, node, remove } from '../elements'
 import { FakeServer } from './fake-server'
 
@@ -181,6 +181,29 @@ test('losing access ends the session', async () => {
   const { engine, link } = await join(new FakeServer())
   link.drop({ code: 4404 })
   expect(engine.getState().status).toBe('lost')
+})
+
+test('someone who is logged out keeps their edits until they log in again', async () => {
+  const server = new FakeServer()
+  let loggedIn = true
+  const engine = new SyncEngine({
+    connect: () => (loggedIn ? server.connect() : Promise.reject(new LoggedOutError('Log in')))
+  })
+  engine.start()
+  await settle()
+  server.flush()
+  loggedIn = false
+  engine.submit([create(node('n'))])
+  server.links[0].drop({ code: 4001 })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(engine.getState()).toMatchObject({ status: 'logged-out', pending: 1 })
+
+  loggedIn = true
+  engine.start() // As on coming back to the tab.
+  await settle()
+  server.flush()
+  expect(engine.getState()).toMatchObject({ status: 'live', pending: 0 })
+  expect(server.document.has('n')).toBe(true)
 })
 
 test('stopping while connecting closes the late socket', async () => {

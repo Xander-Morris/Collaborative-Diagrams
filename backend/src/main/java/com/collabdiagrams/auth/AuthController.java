@@ -56,6 +56,17 @@ class AuthController {
 	record VerifyRequest(@NotNull UUID id, @NotNull @Size(max = 20) String code) {
 	}
 
+	record ResetRequest(@NotBlank @Email @Size(max = 254) String email) {
+	}
+
+	/** Names a reset that is waiting for its code. */
+	record ResetStarted(UUID id) {
+	}
+
+	record FinishResetRequest(@NotNull UUID id, @NotNull @Size(max = 20) String code,
+			@NotNull @Size(min = 8, max = 72) String password) {
+	}
+
 	record LogInRequest(@NotNull @Size(max = 254) String email, @NotNull @Size(max = 72) String password) {
 	}
 
@@ -72,8 +83,9 @@ class AuthController {
 
 	@PostMapping("/auth/signup")
 	@ResponseStatus(HttpStatus.ACCEPTED)
-	SignUpStarted signUp(@Valid @RequestBody SignUpRequest body) {
-		return new SignUpStarted(auth.startSignUp(body.displayName(), body.email(), body.password()));
+	SignUpStarted signUp(@Valid @RequestBody SignUpRequest body, HttpServletRequest request) {
+		return new SignUpStarted(
+				auth.startSignUp(body.displayName(), body.email(), body.password(), request.getRemoteAddr()));
 	}
 
 	@PostMapping("/auth/verify")
@@ -84,18 +96,35 @@ class AuthController {
 
 	@PostMapping("/auth/login")
 	User logIn(@Valid @RequestBody LogInRequest body, HttpServletRequest request, HttpServletResponse response) {
-		return signIn(auth.logIn(body.email(), body.password()), request, response);
+		return signIn(auth.logIn(body.email(), body.password(), request.getRemoteAddr()), request, response);
 	}
 
-	private User signIn(User user, HttpServletRequest request, HttpServletResponse response) {
+	/** Answers the same whether or not the email has an account. */
+	@PostMapping("/auth/reset")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	ResetStarted reset(@Valid @RequestBody ResetRequest body, HttpServletRequest request) {
+		return new ResetStarted(auth.startReset(body.email(), request.getRemoteAddr()));
+	}
+
+	@PostMapping("/auth/reset/verify")
+	User finishReset(@Valid @RequestBody FinishResetRequest body, HttpServletRequest request,
+			HttpServletResponse response) {
+		var login = auth.finishReset(body.id(), body.code(), body.password());
+		// This browser may have been logged in too, with a session that has just been deleted.
+		request.getSession().invalidate();
+		return signIn(login, request, response);
+	}
+
+	private User signIn(UserRepository.Login login, HttpServletRequest request, HttpServletResponse response) {
 		// A fresh id prevents session fixation.
 		request.getSession(true);
 		request.changeSessionId();
 		var context = SecurityContextHolder.createEmptyContext();
-		context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new UserPrincipal(user.id()), null,
+		context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+				new UserPrincipal(login.user().id(), login.version()), null,
 				AuthorityUtils.createAuthorityList("ROLE_USER")));
 		SecurityContextHolder.setContext(context);
 		contexts.saveContext(context, request, response);
-		return user;
+		return login.user();
 	}
 }

@@ -1,10 +1,15 @@
 package com.collabdiagrams;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -98,10 +103,98 @@ class AuthTest extends IntegrationTest {
 	void wrongEmailsAndPasswordsLookTheSame() {
 		var ada = account("Ada");
 		var wrongPassword = anonymous().logIn(ada.email(), "wrong password");
-		var wrongEmail = anonymous().logIn("nobody@example.com", "correct horse");
+		var stranger = anonymous();
+		var wrongEmail = stranger.logIn(stranger.email(), "correct horse");
 		assertThat(wrongPassword.status()).isEqualTo(401);
 		assertThat(wrongEmail.status()).isEqualTo(401);
 		assertThat(wrongPassword.text("detail")).isEqualTo(wrongEmail.text("detail"));
+	}
+
+	@Test
+	void tenWrongPasswordsLockAnEmailForFifteenMinutes() {
+		var ada = account("Ada");
+		for (int guess = 0; guess < 10; guess++) {
+			// Neither moving around nor changing the case gives more guesses.
+			var email = guess % 2 == 0 ? ada.email() : ada.email().toUpperCase();
+			assertThat(anonymous().logIn(email, "wrong password").status()).isEqualTo(401);
+		}
+		assertThat(anonymous().logIn(ada.email(), "correct horse").status()).isEqualTo(429);
+		assertThat(ada.get("/api/me").status()).as("already logged in").isEqualTo(200);
+
+		passFifteenMinutes("email:" + ada.email());
+		assertThat(anonymous().logIn(ada.email(), "correct horse").status()).isEqualTo(200);
+	}
+
+	/** Otherwise the limit would reveal who has an account. */
+	@Test
+	void emailsWithoutAnAccountAreLockedToo() {
+		var email = anonymous().email();
+		for (int guess = 0; guess < 10; guess++) {
+			assertThat(anonymous().logIn(email, "wrong password").status()).isEqualTo(401);
+		}
+		assertThat(anonymous().logIn(email, "wrong password").status()).isEqualTo(429);
+	}
+
+	@Test
+	void loggingInDoesNotUseUpGuesses() {
+		var ada = account("Ada");
+		for (int visit = 0; visit < 11; visit++) {
+			assertThat(anonymous().logIn(ada.email(), "correct horse").status()).isEqualTo(200);
+		}
+	}
+
+	@Test
+	void guessingAtManyEmailsLocksTheAddress() {
+		var ada = account("Ada");
+		var address = TestClient.randomAddress();
+		for (int guess = 0; guess < 49; guess++) {
+			assertThat(guessFrom(address)).isEqualTo(401);
+		}
+		for (int visit = 0; visit < 2; visit++) {
+			assertThat(anonymous().forwardedFor(address).logIn(ada.email(), "correct horse").status()).isEqualTo(200);
+		}
+		assertThat(guessFrom(address)).isEqualTo(401);
+		assertThat(anonymous().forwardedFor(address).logIn(ada.email(), "correct horse").status()).isEqualTo(429);
+		assertThat(anonymous().logIn(ada.email(), "correct horse").status()).as("from elsewhere").isEqualTo(200);
+
+		passFifteenMinutes("address:" + address);
+		assertThat(guessFrom(address)).isEqualTo(401);
+	}
+
+	/** A proxy adds the real address after whatever the visitor sent. */
+	@Test
+	void theAddressCannotBeFaked() {
+		var address = TestClient.randomAddress();
+		for (int guess = 0; guess < 50; guess++) {
+			assertThat(guessFrom(TestClient.randomAddress() + ", " + address)).isEqualTo(401);
+		}
+		assertThat(guessFrom(TestClient.randomAddress() + ", " + address)).isEqualTo(429);
+	}
+
+	@Test
+	void guessingAllAtOnceGivesNoExtraGuesses() throws Exception {
+		var ada = account("Ada");
+		Callable<Integer> guess = () -> anonymous().logIn(ada.email(), "wrong password").status();
+		try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+			var statuses = threads.invokeAll(Stream.generate(() -> guess).limit(20).toList())
+				.stream()
+				.map(done -> done.resultNow())
+				.toList();
+			assertThat(statuses).filteredOn(status -> status == 401).hasSize(10);
+			assertThat(statuses).filteredOn(status -> status == 429).hasSize(10);
+		}
+	}
+
+	/** Tries an email nobody else has tried. */
+	private int guessFrom(String forwardedFor) {
+		var visitor = anonymous().forwardedFor(forwardedFor);
+		return visitor.logIn(visitor.email(), "wrong password").status();
+	}
+
+	private void passFifteenMinutes(String subject) {
+		jdbc.sql("UPDATE login_attempts SET started_at = now() - interval '16 minutes' WHERE subject = :subject")
+			.param("subject", subject)
+			.update();
 	}
 
 	@Test
@@ -179,6 +272,46 @@ class AuthTest extends IntegrationTest {
 		assertThat(ada.startSignUp("Ada", ada.email()).status()).isEqualTo(202);
 	}
 
+	@Test
+	void anAddressIsSentTwentyCodesAnHour() {
+		var address = TestClient.randomAddress();
+		for (int sent = 0; sent < 19; sent++) {
+			assertThat(signUpFrom(address)).isEqualTo(202);
+		}
+		// Finished sign ups don't count, so that a whole class can join from one address.
+		for (int joined = 0; joined < 2; joined++) {
+			anonymous().forwardedFor(address).signUp("Ada");
+		}
+		assertThat(signUpFrom(address)).isEqualTo(202);
+		assertThat(signUpFrom(address)).isEqualTo(429);
+		assertThat(signUpFrom(TestClient.randomAddress())).as("from elsewhere").isEqualTo(202);
+
+		jdbc.sql("UPDATE pending_sign_up SET created_at = now() - interval '61 minutes' WHERE network_address = :address")
+			.param("address", address)
+			.update();
+		assertThat(signUpFrom(address)).isEqualTo(202);
+	}
+
+	@Test
+	void signingUpAllAtOnceSendsNoExtraCodes() throws Exception {
+		var address = TestClient.randomAddress();
+		Callable<Integer> signUp = () -> signUpFrom(address);
+		try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+			var statuses = threads.invokeAll(Stream.generate(() -> signUp).limit(25).toList())
+				.stream()
+				.map(done -> done.resultNow())
+				.toList();
+			assertThat(statuses).filteredOn(status -> status == 202).hasSize(20);
+			assertThat(statuses).filteredOn(status -> status == 429).hasSize(5);
+		}
+	}
+
+	/** Signs up with an email nobody else has used. */
+	private int signUpFrom(String address) {
+		var visitor = anonymous().forwardedFor(address);
+		return visitor.startSignUp("Ada", visitor.email()).status();
+	}
+
 	private static String wrong(String code) {
 		return code.equals("000000") ? "000001" : "000000";
 	}
@@ -194,6 +327,145 @@ class AuthTest extends IntegrationTest {
 			body.putAll(bad);
 			assertThat(visitor.post("/api/auth/signup", body).status()).as("%s", bad).isEqualTo(400);
 		}
+	}
+
+	@Test
+	void anEmailedCodeSetsANewPassword() {
+		var ada = account("Ada");
+		var forgetful = anonymous();
+		var started = forgetful.startReset(ada.email().toUpperCase());
+		assertThat(started.status()).isEqualTo(202);
+		var code = TestClient.emailedCode(ada.email());
+		assertThat(code).hasSize(8);
+		assertThat(forgetful.finishReset(started.text("id"), wrong(code), "new password").status()).isEqualTo(400);
+		assertThat(forgetful.get("/api/me").status()).isEqualTo(401);
+
+		assertThat(forgetful.finishReset(started.text("id"), code, "new password").status()).isEqualTo(200);
+		assertThat(forgetful.get("/api/me").text("id")).isEqualTo(ada.userId());
+		assertThat(anonymous().logIn(ada.email(), "correct horse").status()).isEqualTo(401);
+		assertThat(anonymous().logIn(ada.email(), "new password").status()).isEqualTo(200);
+	}
+
+	/** Whoever made the reset necessary may still be logged in. */
+	@Test
+	void resettingLogsOutEveryOtherBrowser() {
+		var ada = account("Ada");
+		var elsewhere = anonymous();
+		elsewhere.logIn(ada.email(), "correct horse");
+		var lin = account("Lin");
+		// From a browser that is itself logged in, which has to stay so.
+		assertThat(reset(ada, ada.email())).isEqualTo(200);
+		assertThat(ada.get("/api/me").status()).isEqualTo(200);
+		assertThat(elsewhere.get("/api/me").status()).isEqualTo(401);
+		assertThat(lin.get("/api/me").status()).isEqualTo(200);
+	}
+
+	@Test
+	void resettingEndsALoginLock() {
+		var ada = account("Ada");
+		for (int guess = 0; guess < 10; guess++) {
+			anonymous().logIn(ada.email(), "wrong password");
+		}
+		assertThat(anonymous().logIn(ada.email(), "correct horse").status()).isEqualTo(429);
+		assertThat(reset(anonymous(), ada.email())).isEqualTo(200);
+		assertThat(anonymous().logIn(ada.email(), "new password").status()).isEqualTo(200);
+	}
+
+	@Test
+	void aResetUsesUpEveryCodeSentBefore() {
+		var ada = account("Ada");
+		var earlier = anonymous().startReset(ada.email()).text("id");
+		var earlierCode = TestClient.emailedCode(ada.email());
+		var id = anonymous().startReset(ada.email()).text("id");
+		var code = TestClient.emailedCode(ada.email());
+		assertThat(anonymousWithCsrf().finishReset(id, code, "new password").status()).isEqualTo(200);
+		assertThat(anonymousWithCsrf().finishReset(id, code, "other password").status()).isEqualTo(400);
+		assertThat(anonymousWithCsrf().finishReset(earlier, earlierCode, "other password").status()).isEqualTo(400);
+	}
+
+	@Test
+	void resettingDoesNotRevealWhoHasAnAccount() {
+		var stranger = anonymous();
+		var started = stranger.startReset(stranger.email());
+		assertThat(started.status()).isEqualTo(202);
+		assertThat(TestClient.MAIL.resolve(URLEncoder.encode(stranger.email(), StandardCharsets.UTF_8) + ".txt"))
+			.doesNotExist();
+		var guessed = stranger.finishReset(started.text("id"), "00000000", "new password");
+		assertThat(guessed.status()).isEqualTo(400);
+
+		var ada = account("Ada");
+		var id = stranger.startReset(ada.email()).text("id");
+		var wrong = stranger.finishReset(id, wrong(TestClient.emailedCode(ada.email())), "new password");
+		assertThat(wrong.text("detail")).isEqualTo(guessed.text("detail"));
+	}
+
+	@Test
+	void resetCodesStopWorkingAfterFiveGuessesOrFifteenMinutes() {
+		var ada = account("Ada");
+		var visitor = anonymous();
+		var guessed = visitor.startReset(ada.email()).text("id");
+		var code = TestClient.emailedCode(ada.email());
+		for (int guess = 0; guess < 5; guess++) {
+			assertThat(visitor.finishReset(guessed, wrong(code), "new password").status()).isEqualTo(400);
+		}
+		assertThat(visitor.finishReset(guessed, code, "new password").status()).isEqualTo(400);
+
+		var late = visitor.startReset(ada.email()).text("id");
+		jdbc.sql("UPDATE password_reset SET created_at = now() - interval '16 minutes' WHERE id = :id")
+			.param("id", UUID.fromString(late))
+			.update();
+		assertThat(visitor.finishReset(late, TestClient.emailedCode(ada.email()), "new password").status())
+			.isEqualTo(400);
+		assertThat(anonymous().logIn(ada.email(), "correct horse").status()).isEqualTo(200);
+	}
+
+	@Test
+	void resetCodesAreLimitedPerEmailAndPerAddress() {
+		var ada = account("Ada");
+		for (int sent = 0; sent < 5; sent++) {
+			assertThat(anonymous().startReset(ada.email()).status()).isEqualTo(202);
+		}
+		assertThat(anonymous().startReset(ada.email()).status()).isEqualTo(429);
+
+		var address = TestClient.randomAddress();
+		for (int sent = 0; sent < 20; sent++) {
+			assertThat(anonymous().forwardedFor(address).startReset(anonymous().email()).status()).isEqualTo(202);
+		}
+		assertThat(anonymous().forwardedFor(address).startReset(anonymous().email()).status()).isEqualTo(429);
+	}
+
+	@Test
+	void anAccountDeletedDuringAResetStaysDeleted() {
+		var ada = account("Ada");
+		var visitor = anonymous();
+		var id = visitor.startReset(ada.email()).text("id");
+		jdbc.sql("DELETE FROM app_user WHERE id = :id").param("id", UUID.fromString(ada.userId())).update();
+		assertThat(visitor.finishReset(id, TestClient.emailedCode(ada.email()), "new password").status())
+			.isEqualTo(400);
+	}
+
+	@Test
+	void aBadNewPasswordIsRefusedWithoutUsingUpTheCode() {
+		var ada = account("Ada");
+		var visitor = anonymous();
+		var id = visitor.startReset(ada.email()).text("id");
+		var code = TestClient.emailedCode(ada.email());
+		for (int tries = 0; tries < 3; tries++) {
+			assertThat(visitor.finishReset(id, code, "short").status()).isEqualTo(400);
+			assertThat(visitor.finishReset(id, code, "é".repeat(60)).status()).isEqualTo(400);
+		}
+		assertThat(visitor.finishReset(id, code, "new password").status()).isEqualTo(200);
+	}
+
+	private TestClient anonymousWithCsrf() {
+		var visitor = anonymous();
+		visitor.get("/api/me");
+		return visitor;
+	}
+
+	private static int reset(TestClient browser, String email) {
+		var id = browser.startReset(email).text("id");
+		return browser.finishReset(id, TestClient.emailedCode(email), "new password").status();
 	}
 
 	@Test

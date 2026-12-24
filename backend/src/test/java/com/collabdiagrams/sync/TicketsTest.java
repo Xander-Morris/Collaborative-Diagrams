@@ -24,15 +24,15 @@ class TicketsTest {
 
 	@Test
 	void validUntilItExpires() throws GeneralSecurityException {
-		var ticket = at("key", NOW).issue(board, user);
-		assertThat(at("key", NOW.plus(Tickets.LIFETIME)).verify(ticket)).contains(new Tickets.Ticket(board, user));
+		var ticket = at("key", NOW).issue(board, user, 3);
+		assertThat(at("key", NOW.plus(Tickets.LIFETIME)).verify(ticket)).contains(new Tickets.Ticket(board, user, 3));
 		assertThat(at("key", NOW.plus(Tickets.LIFETIME).plusSeconds(1)).verify(ticket)).isEmpty();
 	}
 
 	@Test
 	void rejectsForgeries() throws GeneralSecurityException {
 		var tickets = at("key", NOW);
-		var ticket = tickets.issue(board, user);
+		var ticket = tickets.issue(board, user, 3);
 		assertThat(at("other", NOW).verify(ticket)).isEmpty();
 		assertThat(tickets.verify(ticket.replace(board.toString(), UUID.randomUUID().toString()))).isEmpty();
 		assertThat(tickets.verify("")).isEmpty();
@@ -42,7 +42,7 @@ class TicketsTest {
 	@Test
 	void withoutASecretEachServerSignsWithItsOwnKey() throws GeneralSecurityException {
 		var tickets = at("", NOW);
-		var ticket = tickets.issue(board, user);
+		var ticket = tickets.issue(board, user, 3);
 		assertThat(tickets.verify(ticket)).isPresent();
 		assertThat(at("", NOW).verify(ticket)).isEmpty();
 	}

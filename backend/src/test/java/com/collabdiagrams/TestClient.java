@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -37,10 +38,24 @@ public class TestClient {
 
 	private String userId;
 
+	/** What a proxy would say about where this browser is. Its own, so that tests don't use up each other's limits. */
+	private String forwardedFor = randomAddress();
+
 	private final String email = UUID.randomUUID() + "@example.com";
 
 	TestClient(int port) {
 		this.baseUrl = "http://localhost:" + port;
+	}
+
+	static String randomAddress() {
+		var random = ThreadLocalRandom.current();
+		return "2001:db8::%x:%x:%x".formatted(random.nextInt(1, 0x10000), random.nextInt(1, 0x10000),
+				random.nextInt(1, 0x10000));
+	}
+
+	TestClient forwardedFor(String addresses) {
+		forwardedFor = addresses;
+		return this;
 	}
 
 	public record Response(int status, JsonNode body, HttpHeaders headers) {
@@ -77,10 +92,27 @@ public class TestClient {
 	static String emailedCode(String email) {
 		try {
 			var text = Files.readString(MAIL.resolve(URLEncoder.encode(email, StandardCharsets.UTF_8) + ".txt"));
-			return text.replaceAll("(?s).*code is (\\d{6}).*", "$1");
+			return text.replaceAll("(?s).*code is (\\d+).*", "$1");
 		}
 		catch (IOException ex) {
 			throw new UncheckedIOException(ex);
+		}
+	}
+
+	Response startReset(String email) {
+		get("/api/me"); // Picks up the CSRF cookie.
+		return post("/api/auth/reset", Map.of("email", email));
+	}
+
+	Response finishReset(String resetId, String code, String password) {
+		return post("/api/auth/reset/verify", Map.of("id", resetId, "code", code, "password", password));
+	}
+
+	/** Resets the password of this person's account with an emailed code, which logs in here and nowhere else. */
+	public void resetPassword() {
+		var id = startReset(email).text("id");
+		if (finishReset(id, emailedCode(email), "new password").status() != 200) {
+			throw new IllegalStateException("The password was not reset");
 		}
 	}
 
@@ -134,6 +166,7 @@ public class TestClient {
 
 	private Response send(String method, String path, Object body) {
 		var request = HttpRequest.newBuilder(URI.create(baseUrl + path));
+		request.header("X-Forwarded-For", forwardedFor);
 		var csrf = cookie("XSRF-TOKEN");
 		if (csrf != null) {
 			request.header("X-XSRF-TOKEN", csrf);

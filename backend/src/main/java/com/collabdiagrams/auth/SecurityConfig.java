@@ -30,7 +30,7 @@ class SecurityConfig {
 		return http
 			.authorizeHttpRequests(requests -> requests
 				.requestMatchers("/actuator/health/**", "/api/auth/signup", "/api/auth/verify",
-						"/api/auth/login", "/error",
+						"/api/auth/login", "/api/auth/reset", "/api/auth/reset/verify", "/error",
 						// Connections authenticate with a ticket in their first message.
 						"/ws").permitAll()
 				.anyRequest().authenticated())

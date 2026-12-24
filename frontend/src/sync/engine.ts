@@ -22,6 +22,9 @@ export type Socket = {
 /** Thrown by `connect` when retrying can't help, such as when the board doesn't exist. */
 export class AccessLostError extends Error {}
 
+/** Thrown by `connect` when the person has to log in first. They can do that in another tab, so it is retried. */
+export class LoggedOutError extends Error {}
+
 export type SyncStatus =
   /** Opening the first connection. */
   | 'connecting'
@@ -30,6 +33,8 @@ export type SyncStatus =
   | 'offline'
   /** Disconnected on purpose by `stop`. */
   | 'stopped'
+  /** Has to log in again. Edits queue, and it keeps trying in case that happens in another tab. */
+  | 'logged-out'
   /** The board was deleted, or this user can't see it any more. */
   | 'lost'
 
@@ -140,7 +145,9 @@ export class SyncEngine {
       // Covers a server that accepts the socket but never says welcome.
       this.expectReply()
     } catch (error) {
-      if (attempt === this.attempt) this.connectionLost(error instanceof AccessLostError)
+      if (attempt !== this.attempt) return
+      if (error instanceof LoggedOutError) this.update({ status: 'logged-out' })
+      this.connectionLost(error instanceof AccessLostError)
     }
   }
 

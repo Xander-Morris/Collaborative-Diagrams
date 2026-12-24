@@ -25,14 +25,15 @@ and `sync/PeerListener` receives.
 | people    | Everyone who has this board open on this server, and the newest edit it has          |
 | pointer   | Where someone is pointing, or what they are dragging                                 |
 | access    | Someone may have gained or lost access, so check everyone who is connected           |
+| loggedOut | Someone reset their password, so disconnect their earlier logins from every board    |
 
 **A lost message does no lasting harm.** Every 10 seconds, each server reads what is new in the log of its open boards
 and repeats who it has. That makes up for a dropped message, a cut connection, or a server that stopped right after saving
 an edit. If a server isn't heard from for three check-ins, its people are taken off the board. `PEER_INTERVAL` changes the
 10 seconds.
 
-**Access changes are the exception.** They are sent as part of the transaction that makes the change, so they go out
-exactly when it is saved. A server that was cut off checks everyone's access when it reconnects.
+**Access changes and resets are the exception.** They are sent as part of the transaction that makes the change, so
+they go out exactly when it is saved. A server that was cut off checks everyone when it reconnects.
 
 ## Keeping it cheap
 

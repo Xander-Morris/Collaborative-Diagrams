@@ -20,11 +20,52 @@ up with your email and their password, the code reaches you, but it only works o
 
 - A code works for 15 minutes and allows 5 guesses.
 - An email is sent at most 5 codes an hour. This limits guessing, and unwanted mail.
+- A network address can cause at most 20 codes an hour, so one visitor can't send mail to many strangers. Finished sign
+  ups don't count, so an office or a class can share an address.
 - Reloading the page loses the sign up, so the person starts again.
 - Accounts made before this existed were never checked, and still work.
 
 Without a mail server, emails are saved in `.local/mail` and printed in the backend's log.
 [RunningInstructions.md](RunningInstructions.md) shows how to send real ones.
+
+## Forgetting a password
+
+"Forgot your password?" on the log in page emails an 8-digit code. Entering it with a new password changes the password
+and logs in.
+
+- **The limits are the ones for sign-up codes**: 15 minutes, 5 guesses, 5 codes an hour for an email, and 20 for a
+  network address. The code is longer because there is an existing account to win by guessing for months.
+- **The page doesn't say whether an email has an account.** Without one, no email is sent, but the answer is the same.
+  Signing up does say when an email is taken, so this isn't a secret from someone determined.
+- **Every other browser is logged out**, because whoever made the reset necessary may still be logged in. Boards they
+  have open disconnect at once, on every server, and ask them to log in again. Changes they hadn't saved wait in the tab.
+- **It ends a login lock** on that email, so guessing at someone's password can't keep them out for long.
+- Codes sent earlier stop working once one has been used.
+
+Each account has a number that goes up with every reset, `login_version`. Sessions and the tickets that open boards carry
+the number from when they were made, and a board refuses any that don't match. So a ticket fetched just before a reset is
+useless after it.
+
+## Guessing passwords
+
+Wrong passwords are counted for 15 minutes from the first one. After too many, every login is refused until the 15
+minutes are over, even with the right password. Logging in successfully doesn't count.
+
+| Counted per     | Limit | Stops                                                              |
+| --------------- | ----- | ------------------------------------------------------------------ |
+| Email           | 10    | Guessing one person's password, even from many computers           |
+| Network address | 50    | Trying common passwords on many accounts. Offices share an address |
+
+- An email without an account is limited in the same way, so the limit doesn't reveal who has one.
+- The attempt is counted before the password is checked, so sending many guesses at once doesn't help.
+- The counts are in the `login_attempts` table, so several servers share them and a restart doesn't clear them.
+- Someone could lock another person out on purpose by guessing at their email. It only stops new logins: browsers that
+  are already logged in keep working.
+
+Behind a proxy, the visitor's address is the last public one in the `X-Forwarded-For` header, because anything before it
+could be made up. This expects one proxy on a private network. With another public proxy in front, such as Cloudflare,
+its addresses must be added to `server.tomcat.remoteip.internal-proxies`, or its visitors share a limit.
+The limit on sign-up codes uses the same address.
 
 ## Staying logged in
 
@@ -74,17 +115,10 @@ last, so the server skips them for anyone whose connection is falling behind. `s
 browser, and `sync/Room` on the server. All of this also works between people connected to different servers, as
 [SeveralServers.md](SeveralServers.md) explains.
 
-## Not there yet
-
-- There is no password reset.
-- Login attempts aren't limited.
-
-Login attempts need a limit before the app is public.
-
 ## Where the code is
 
 - Backend: `auth/AuthService` signs people up and checks passwords, and `auth/AuthController` keeps them logged in.
-  `auth/PendingSignUps` holds the limits on codes, and `web/Mailer` sends them.
-  `board/BoardService` checks every role.
+  `auth/LoginAttempts` limits password guesses, `auth/PendingSignUps` and `auth/PasswordResets` hold the codes,
+  `auth/CodeLimits` limits them, and `web/Mailer` sends them. `board/BoardService` checks every role.
 - Frontend: `requireUser` in `api/auth.ts` guards the pages that need an account. The rest is in `components/AuthForm`,
-  `AccountMenu`, and `ShareMenu`.
+  `ResetPassword`, `AccountMenu`, and `ShareMenu`.

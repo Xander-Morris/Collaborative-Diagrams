@@ -32,6 +32,11 @@ final class BoardState {
 		this.elements = elements;
 	}
 
+	/** Elements are replaced rather than modified, so changing the copy never affects the original. */
+	BoardState copy() {
+		return new BoardState(new LinkedHashMap<>(elements));
+	}
+
 	Collection<ObjectNode> elements() {
 		return Collections.unmodifiableCollection(elements.values());
 	}
@@ -42,7 +47,7 @@ final class BoardState {
 	 * what gets stored and broadcast, so nobody else has to know the rules.
 	 */
 	List<Change> resolve(List<Change> requested) {
-		var draft = new BoardState(new LinkedHashMap<>(elements));
+		var draft = copy();
 		var resolved = new ArrayList<Change>(requested.size());
 		for (var change : requested) {
 			for (var effect : draft.effects(change)) {

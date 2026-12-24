@@ -40,6 +40,15 @@ export const useSignUp = () =>
 /** Finishes the sign up with this id, and logs in. */
 export const useVerifyEmail = () => useSignIn<{ id: string; code: string }>('/auth/verify')
 
+/** Emails a code to the address, if it has an account. `useFinishReset` sends that code back. */
+export const useStartReset = () =>
+  useMutation({
+    mutationFn: (body: { email: string }) => api<{ id: string }>('/auth/reset', { method: 'POST', body })
+  })
+
+/** Changes the password for the reset with this id, and logs in. Every other browser is logged out. */
+export const useFinishReset = () => useSignIn<{ id: string; code: string; password: string }>('/auth/reset/verify')
+
 function useSignIn<Body>(path: string) {
   const queryClient = useQueryClient()
   return useMutation({

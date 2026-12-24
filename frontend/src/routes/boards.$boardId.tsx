@@ -36,7 +36,7 @@ function Editor({ boardId }: { boardId: string }) {
   const { document, status, role, pending, submit, presence, reporter } = useBoardSync(boardId, (_reason, message) =>
     setNotice(message)
   )
-  const editable = (role ?? board.role) !== 'viewer' && status !== 'lost'
+  const editable = (role ?? board.role) !== 'viewer' && status !== 'lost' && status !== 'logged-out'
 
   const isOwner = board.role === 'owner'
   const { mutate: join } = useJoinBoard()
@@ -108,6 +108,8 @@ function describe(status: SyncState['status'], pending: number): string {
     case 'offline':
     case 'stopped':
       return pending ? `Offline, ${unsaved}` : 'Offline'
+    case 'logged-out':
+      return `You were logged out. Log in again in another tab to ${pending ? `save ${unsaved}` : 'continue'}`
     case 'lost':
       return 'This board was deleted, or you no longer have access'
   }

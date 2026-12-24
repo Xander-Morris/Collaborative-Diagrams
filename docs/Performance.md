@@ -39,9 +39,44 @@ to when another person on the board received it, after it was saved.
 | 2,000            | 20,000                        | 4.2 ms | 21 ms           | 41 ms           |
 | 2,500            | 25,000                        | 600 ms | 771 ms          | 799 ms          |
 
-Nothing was lost, rejected, or disconnected in any run. Somewhere between 2,000 and 2,500 edits a second, the server
-stops keeping up and edits wait in line. More database connections don't help: with 30 instead of 10, the median at 2,500
-rose to 879 ms. What does limit it hasn't been found yet.
+Nothing was lost, rejected, or disconnected in any run. The jump at 2,500 turned out to be the load test, not the server:
+one process couldn't read the messages fast enough. With the same 500 people spread over five processes, for 6 seconds:
+
+| Edits per second | Messages delivered per second | Median | 95th percentile | 99th percentile |
+| ---------------- | ----------------------------- | ------ | --------------- | --------------- |
+| 3,500            | 35,000                        | 5 ms   | 15 ms           | 19 ms           |
+| 6,000            | 60,000                        | 4 ms   | 15 ms           | 19 ms           |
+
+The server's real limit is somewhere above that, and hasn't been found.
+
+## Many edits on one board
+
+Edits to one board are saved one after another, because each builds on the one before. If each had its own transaction, a
+busy board would have to wait for the database every time.
+
+So edits that arrive while the database is busy with their board are saved together, up to 100 in one transaction. Nobody
+waits for a batch to fill: on a quiet board, each edit is still saved at once.
+
+- **Refusing one edit leaves the others.** Each is checked in order, against the board as the edits before it left it.
+- **Nobody sees an edit before it is saved**, as before.
+- **If saving a batch fails, each edit is tried alone**, so one that can't be saved disconnects only its sender.
+
+`sync/Room` collects the edits and `sync/OperationCommitter` saves them.
+
+### Results
+
+20 people on each of 5 boards, spread over five processes, for 6 seconds. The figures are averages of the five boards.
+
+| Edits per second on each board | Batches | Median | 95th percentile | 99th percentile |
+| ------------------------------ | ------- | ------ | --------------- | --------------- |
+| 600                            | No      | 6 ms   | 14 ms           | 16 ms           |
+| 600                            | Yes     | 5 ms   | 14 ms           | 20 ms           |
+| 900                            | No      | 9 ms   | 52 ms           | 64 ms           |
+| 900                            | Yes     | 5 ms   | 17 ms           | 29 ms           |
+
+At 900, batches also cut the database's transactions from about 50,000 to 24,000. At 600 or fewer edits a second on one
+board, they make no real difference here. A database on another computer takes longer to answer, so they should start to
+help sooner there, but that hasn't been measured.
 
 ### On two servers
 
@@ -85,6 +120,9 @@ node scripts/load-test.mjs live   # many people at once
 | `SIZES`                               | 1000,10000,50000 | `cold`: edits in each board's history                                                  |
 | `TRIALS`                              | 9                | `cold`: times each board is opened                                                     |
 | `BOARDS`, `PEOPLE`, `RATE`, `SECONDS` | 50, 10, 2, 20    | `live`: boards, people on each, edits a second by each person, and how long to measure |
+
+One process can keep up with about 25,000 messages a second. Beyond that it measures itself, so start several at the same
+time, each with fewer `BOARDS`.
 
 To test several servers that share a database, list them all in `API_URL`, separated by commas.
 

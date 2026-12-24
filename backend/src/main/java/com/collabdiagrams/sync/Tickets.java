@@ -26,7 +26,8 @@ class Tickets {
 
 	static final Duration LIFETIME = Duration.ofSeconds(30);
 
-	record Ticket(UUID boardId, UUID userId) {
+	/** @param loginVersion of the login it was issued to, which may have ended since */
+	record Ticket(UUID boardId, UUID userId, int loginVersion) {
 	}
 
 	/** Reset by every use, and shared, so {@link #sign} takes turns. */
@@ -50,8 +51,8 @@ class Tickets {
 		this.clock = clock;
 	}
 
-	String issue(UUID boardId, UUID userId) {
-		var payload = boardId + "." + userId + "." + clock.instant().plus(LIFETIME).getEpochSecond();
+	String issue(UUID boardId, UUID userId, int loginVersion) {
+		var payload = boardId + "." + userId + "." + loginVersion + "." + clock.instant().plus(LIFETIME).getEpochSecond();
 		return payload + "." + sign(payload);
 	}
 
@@ -67,10 +68,10 @@ class Tickets {
 			return Optional.empty();
 		}
 		var parts = payload.split("\\.");
-		if (clock.instant().getEpochSecond() > Long.parseLong(parts[2])) {
+		if (clock.instant().getEpochSecond() > Long.parseLong(parts[3])) {
 			return Optional.empty();
 		}
-		return Optional.of(new Ticket(UUID.fromString(parts[0]), UUID.fromString(parts[1])));
+		return Optional.of(new Ticket(UUID.fromString(parts[0]), UUID.fromString(parts[1]), Integer.parseInt(parts[2])));
 	}
 
 	private synchronized String sign(String payload) {

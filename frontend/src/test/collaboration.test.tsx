@@ -225,6 +225,23 @@ test('losing access ends the session and says so', async () => {
   expect(b.view.queryByRole('button', { name: 'Share' })).toBeNull()
 })
 
+test('being logged out from elsewhere says so and pauses editing', async () => {
+  existing(node('Box'))
+  const a = await join(ada)
+  const b = await join(lin)
+  b.write('Rectangle: Box', 'Not saved yet')
+  api.use(http.post('/api/boards/b1/ticket', () => new HttpResponse(null, { status: 401 })))
+  act(() => {
+    a.link().drop({ code: 4001 })
+    b.link().drop({ code: 4001 })
+  })
+  const slow = { timeout: 5000 }
+  const message = 'You were logged out. Log in again in another tab to'
+  await waitFor(() => expect(a.status()).toBe(`${message} continue`), slow)
+  await waitFor(() => expect(b.status()).toBe(`${message} save 1 unsaved change`), slow)
+  expect(a.view.queryByRole('toolbar')).toBeNull()
+})
+
 test('dragging a tool out of the toolbar adds it for everyone', async () => {
   const a = await join(ada)
   const b = await join(lin)

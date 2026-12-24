@@ -28,6 +28,6 @@ class TicketController {
 	@PostMapping("/api/boards/{id}/ticket")
 	TicketResponse issue(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID id) {
 		boards.require(id, user.id(), Role.VIEWER);
-		return new TicketResponse(tickets.issue(id, user.id()));
+		return new TicketResponse(tickets.issue(id, user.id(), user.loginVersion()));
 	}
 }

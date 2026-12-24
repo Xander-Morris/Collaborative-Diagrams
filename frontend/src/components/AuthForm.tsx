@@ -1,9 +1,9 @@
-import { useState, type ComponentProps, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
 import { useLogIn, useSignUp, useVerifyEmail, type SignUp } from '@/src/api/auth'
 import { ErrorNote } from './ErrorNote'
+import { Field } from './Field'
 import { Button } from './ui/button'
-import { Input } from './ui/input'
 
 type Props = {
   mode: 'login' | 'signup'
@@ -77,6 +77,11 @@ export function AuthForm({ mode, redirect }: Props) {
           maxLength={72}
           hint={signingUp ? 'At least 8 characters.' : undefined}
         />
+        {!signingUp && (
+          <Link to="/reset" search={{ redirect }} className="block text-sm text-brand hover:underline">
+            Forgot your password?
+          </Link>
+        )}
         <ErrorNote error={error} />
         <Button type="submit" className="w-full" disabled={isPending}>
           {signingUp ? 'Sign up' : 'Log in'}
@@ -157,17 +162,5 @@ function VerifyEmail({ signUpId, details, onVerified, onBack }: VerifyProps) {
         </Button>
       </div>
     </main>
-  )
-}
-
-function Field({ label, hint, ...props }: ComponentProps<'input'> & { label: string; hint?: string }) {
-  return (
-    <div>
-      <label className="block text-sm font-medium text-heading">
-        {label}
-        <Input required className="mt-1.5" {...props} />
-      </label>
-      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
-    </div>
   )
 }

@@ -13,7 +13,7 @@ import org.springframework.stereotype.Repository;
 public class UserRepository {
 
 	private static final String SELECT = """
-			SELECT id, display_name, color, email, password_hash FROM app_user
+			SELECT id, display_name, color, email, password_hash, login_version FROM app_user
 			""";
 
 	private final JdbcClient jdbc;
@@ -22,7 +22,8 @@ public class UserRepository {
 		this.jdbc = jdbc;
 	}
 
-	record Login(User user, String passwordHash) {
+	/** @param version goes up when the password is reset, which ends every earlier login */
+	record Login(User user, String passwordHash, int version) {
 	}
 
 	void insert(User user, String passwordHash) {
@@ -38,6 +39,18 @@ public class UserRepository {
 			.update();
 	}
 
+	/** Also ends every earlier login. Empty when no account has this email. */
+	Optional<Login> changePassword(String email, String passwordHash) {
+		return jdbc.sql("""
+				UPDATE app_user SET password_hash = :hash, login_version = login_version + 1 WHERE email = :email
+				RETURNING id, display_name, color, email, password_hash, login_version
+				""")
+			.param("hash", passwordHash)
+			.param("email", email)
+			.query(UserRepository::login)
+			.optional();
+	}
+
 	public Optional<User> find(UUID id) {
 		return jdbc.sql(SELECT + "WHERE id = :id").param("id", id).query(UserRepository::user).optional();
 	}
@@ -49,8 +62,21 @@ public class UserRepository {
 	Optional<Login> findLogin(String email) {
 		return jdbc.sql(SELECT + "WHERE email = :email")
 			.param("email", email)
-			.query((rs, row) -> new Login(user(rs, row), rs.getString("password_hash")))
+			.query(UserRepository::login)
 			.optional();
+	}
+
+	/** Matches nobody's login when the account is gone. */
+	public int loginVersion(UUID id) {
+		return jdbc.sql("SELECT login_version FROM app_user WHERE id = :id")
+			.param("id", id)
+			.query(Integer.class)
+			.optional()
+			.orElse(-1);
+	}
+
+	private static Login login(ResultSet rs, int row) throws SQLException {
+		return new Login(user(rs, row), rs.getString("password_hash"), rs.getInt("login_version"));
 	}
 
 	private static User user(ResultSet rs, int row) throws SQLException {

@@ -1,5 +1,6 @@
 package com.collabdiagrams.sync;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,9 @@ final class Room implements OperationCommitter.Replica {
 	/** A returning client that missed more than this gets the whole board instead. */
 	private static final int MAX_CATCH_UP = 500;
 
+	/** The most edits saved in one transaction, so that a long queue still shows progress. */
+	private static final int MAX_BATCH = 100;
+
 	private static final Logger logger = LoggerFactory.getLogger(Room.class);
 
 	private final UUID boardId;
@@ -59,6 +63,15 @@ final class Room implements OperationCommitter.Replica {
 	private record Elsewhere(List<Person> people, long heardAt) {
 	}
 
+	private record Submission(Subscriber subscriber, OperationCommitter.Edit edit) {
+	}
+
+	/** Guards {@link #waiting}, the only field used outside the room's thread. */
+	private final Object lock = new Object();
+
+	/** Edits that will be saved together once the thread gets to them. Null when a new edit has to start a batch. */
+	private List<Submission> waiting;
+
 	private BoardState state = new BoardState();
 
 	private long seq;
@@ -80,30 +93,41 @@ final class Room implements OperationCommitter.Replica {
 
 	/** @param lastSeq the newest operation the client already has, or null if it is new here */
 	void join(Subscriber subscriber, Long lastSeq) {
-		run(subscriber, () -> {
-			var board = boards.find(boardId, subscriber.userId());
-			var user = users.find(subscriber.userId());
-			if (board.isEmpty() || user.isEmpty()) {
-				subscriber.close(Subscriber.NOT_FOUND);
-				return;
-			}
-			catchUp();
-			var role = board.get().role();
-			subscriber.role(role);
-			if (lastSeq != null && lastSeq <= seq && seq - lastSeq <= MAX_CATCH_UP) {
-				List<Operation> missed = lastSeq == seq ? List.of() : log.after(boardId, lastSeq);
-				// Another server may have committed since we caught up. Those arrive as normal deliveries later.
-				subscriber.send(messages.welcomeBack(role, missed.stream().filter(op -> op.seq() <= seq).toList()));
-			}
-			else {
-				subscriber.send(messages.welcomeNew(role, seq, state));
-			}
-			subscribers.put(subscriber, new Person(UUID.randomUUID(), subscriber.userId(), user.get().displayName(),
-					user.get().color()));
-			announcePeople();
-			// The first person here has yet to learn who is on other servers.
-			publishPeople(subscribers.size() == 1);
-		});
+		synchronized (lock) {
+			// Edits from now on belong after the welcome, so they can't go with those already waiting.
+			waiting = null;
+			run(subscriber, () -> welcome(subscriber, lastSeq));
+		}
+	}
+
+	private void welcome(Subscriber subscriber, Long lastSeq) {
+		var board = boards.find(boardId, subscriber.userId());
+		var user = users.find(subscriber.userId());
+		if (board.isEmpty() || user.isEmpty()) {
+			subscriber.close(Subscriber.NOT_FOUND);
+			return;
+		}
+		if (loggedOut(subscriber)) {
+			// The ticket is from before the password was reset.
+			subscriber.close(Subscriber.ACCESS_CHANGED);
+			return;
+		}
+		catchUp();
+		var role = board.get().role();
+		subscriber.role(role);
+		if (lastSeq != null && lastSeq <= seq && seq - lastSeq <= MAX_CATCH_UP) {
+			List<Operation> missed = lastSeq == seq ? List.of() : log.after(boardId, lastSeq);
+			// Another server may have committed since we caught up. Those arrive as normal deliveries later.
+			subscriber.send(messages.welcomeBack(role, missed.stream().filter(op -> op.seq() <= seq).toList()));
+		}
+		else {
+			subscriber.send(messages.welcomeNew(role, seq, state));
+		}
+		subscribers.put(subscriber, new Person(UUID.randomUUID(), subscriber.userId(), user.get().displayName(),
+				user.get().color()));
+		announcePeople();
+		// The first person here has yet to learn who is on other servers.
+		publishPeople(subscribers.size() == 1);
 	}
 
 	void leave(Subscriber subscriber) {
@@ -127,25 +151,65 @@ final class Room implements OperationCommitter.Replica {
 		});
 	}
 
+	/**
+	 * Saves an edit, together with any others that arrive before the thread is free. A quiet board saves each edit at
+	 * once, and a busy one saves more at a time instead of falling behind.
+	 */
 	void submit(Subscriber subscriber, UUID opId, List<Change> requested) {
-		run(subscriber, () -> {
-			try {
-				var op = committer.commit(boardId, subscriber.userId(), opId, requested, this);
-				if (op.seq() > seq) {
-					deliver(op);
-					saveSnapshotIfDue();
-					if (!elsewhere.isEmpty()) {
-						peers.publish(new PeerMessage.Committed(boardId, seq));
+		var submission = new Submission(subscriber,
+				new OperationCommitter.Edit(subscriber.userId(), opId, requested));
+		synchronized (lock) {
+			if (waiting != null && waiting.size() < MAX_BATCH) {
+				waiting.add(submission);
+				return;
+			}
+			var batch = new ArrayList<>(List.of(submission));
+			waiting = batch;
+			thread.execute(() -> {
+				synchronized (lock) {
+					// A newer batch may have started already, and it can still grow.
+					if (waiting == batch) {
+						waiting = null;
 					}
 				}
-				else {
-					subscriber.send(messages.committed(op)); // A retry of something already delivered.
-				}
+				commit(batch);
+			});
+		}
+	}
+
+	private void commit(List<Submission> batch) {
+		try {
+			var results = committer.commit(boardId, batch.stream().map(Submission::edit).toList(), this);
+			var before = seq;
+			for (int i = 0; i < batch.size(); i++) {
+				answer(batch.get(i), results.get(i));
 			}
-			catch (OpRejected rejection) {
-				subscriber.send(messages.rejected(opId, rejection));
+			saveSnapshotIfDue();
+			if (seq > before && !elsewhere.isEmpty()) {
+				peers.publish(new PeerMessage.Committed(boardId, seq));
 			}
-		});
+		}
+		catch (RuntimeException ex) {
+			if (batch.size() == 1) {
+				fail(batch.getFirst().subscriber(), ex);
+				return;
+			}
+			// One edit may have spoiled it for the rest. Any that were saved after all are recognized by their id.
+			batch.forEach(submission -> commit(List.of(submission)));
+		}
+	}
+
+	private void answer(Submission submission, OperationCommitter.Result result) {
+		if (result.rejection() != null) {
+			submission.subscriber().send(messages.rejected(submission.edit().opId(), result.rejection()));
+		}
+		else if (result.op().seq() > seq) {
+			deliver(result.op());
+		}
+		else {
+			// A retry of something already delivered.
+			submission.subscriber().send(messages.committed(result.op()));
+		}
 	}
 
 	/** Disconnects everyone whose access is no longer what they were told. */
@@ -153,10 +217,23 @@ final class Room implements OperationCommitter.Replica {
 		background(this::removeOutdated);
 	}
 
+	/** Disconnects this person wherever they used an earlier login. */
+	void recheckLogin(UUID userId) {
+		background(() -> {
+			if (subscribers.keySet().stream().anyMatch(subscriber -> subscriber.userId().equals(userId))) {
+				removeOutdated();
+			}
+		});
+	}
+
+	private boolean loggedOut(Subscriber subscriber) {
+		return users.loginVersion(subscriber.userId()) != subscriber.loginVersion();
+	}
+
 	private void removeOutdated() {
 		for (var subscriber : List.copyOf(subscribers.keySet())) {
 			var role = boards.find(boardId, subscriber.userId()).map(Board::role).orElse(null);
-			if (role != subscriber.role()) {
+			if (role != subscriber.role() || loggedOut(subscriber)) {
 				remove(subscriber);
 				subscriber.close(role == null ? Subscriber.NOT_FOUND : Subscriber.ACCESS_CHANGED);
 			}
@@ -164,12 +241,14 @@ final class Room implements OperationCommitter.Replica {
 	}
 
 	/** Takes in what another server said. */
-	void hear(PeerMessage message) {
-		background(switch (message) {
-			case PeerMessage.Committed committed -> () -> catchUpTo(committed.seq());
-			case PeerMessage.People people -> () -> hearPeople(people);
-			case PeerMessage.Pointer pointer -> () -> hearPointer(pointer);
-			case PeerMessage.Access _ -> this::removeOutdated;
+	void hear(PeerMessage.AboutBoard message) {
+		background(() -> {
+			switch (message) {
+				case PeerMessage.Committed committed -> catchUpTo(committed.seq());
+				case PeerMessage.People people -> hearPeople(people);
+				case PeerMessage.Pointer pointer -> hearPointer(pointer);
+				case PeerMessage.Access _ -> removeOutdated();
+			}
 		});
 	}
 
@@ -323,11 +402,15 @@ final class Room implements OperationCommitter.Replica {
 				task.run();
 			}
 			catch (RuntimeException ex) {
-				// Usually the database. The client reconnects and sends its unacknowledged operations again.
-				logger.error("Room {} failed", boardId, ex);
-				remove(subscriber);
-				subscriber.close(CloseStatus.SERVER_ERROR);
+				fail(subscriber, ex);
 			}
 		});
+	}
+
+	private void fail(Subscriber subscriber, RuntimeException ex) {
+		// Usually the database. The client reconnects and sends its unacknowledged operations again.
+		logger.error("Room {} failed", boardId, ex);
+		remove(subscriber);
+		subscriber.close(CloseStatus.SERVER_ERROR);
 	}
 }

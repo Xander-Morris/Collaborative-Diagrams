@@ -29,6 +29,8 @@ final class Connection implements Subscriber {
 
 	private final UUID userId;
 
+	private final int loginVersion;
+
 	private final Room room;
 
 	private final BlockingQueue<String> outbound = new ArrayBlockingQueue<>(MAX_QUEUED);
@@ -41,6 +43,7 @@ final class Connection implements Subscriber {
 		this.session = session;
 		this.boardId = ticket.boardId();
 		this.userId = ticket.userId();
+		this.loginVersion = ticket.loginVersion();
 		this.room = room;
 		this.writer = Thread.ofVirtual().name("socket-writer").start(this::write);
 	}
@@ -56,6 +59,11 @@ final class Connection implements Subscriber {
 	@Override
 	public UUID userId() {
 		return userId;
+	}
+
+	@Override
+	public int loginVersion() {
+		return loginVersion;
 	}
 
 	@Override

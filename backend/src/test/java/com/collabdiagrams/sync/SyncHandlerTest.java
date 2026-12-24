@@ -51,7 +51,7 @@ class SyncHandlerTest {
 	}
 
 	private void hello() throws Exception {
-		var hello = Map.of("type", "hello", "ticket", tickets.issue(board, UUID.randomUUID()));
+		var hello = Map.of("type", "hello", "ticket", tickets.issue(board, UUID.randomUUID(), 0));
 		handler.handleMessage(session, new TextMessage(json.writeValueAsString(hello)));
 	}
 

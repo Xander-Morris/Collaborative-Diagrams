@@ -44,7 +44,9 @@ spring:
 
 server:
   port: ${PORT:8080}
-  forward-headers-strategy: framework
+  # Tomcat finds a visitor's address by reading X-Forwarded-For from the end, where the proxy writes. The "framework"
+  # strategy reads the start, which visitors can fill with anything to get around the login limit.
+  forward-headers-strategy: native
   servlet:
     session:
       cookie:

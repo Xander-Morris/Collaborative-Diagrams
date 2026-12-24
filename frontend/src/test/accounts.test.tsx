@@ -126,7 +126,67 @@ test('a wrong code explains itself, and a new one or another email can be used',
   expect(screen.getByLabelText('Password')).toHaveValue('')
 })
 
-test.each(['/login', '/signup'])('someone who is logged in skips %s', async (path) => {
+test('a forgotten password is replaced with an emailed code, then the person goes where they were going', async () => {
+  let asked: unknown
+  const finished: unknown[] = []
+  server.use(
+    signedOut,
+    http.get('/api/boards/b1', () => HttpResponse.json(board('b1', 'Payments'))),
+    http.post('/api/auth/reset', async ({ request }) => {
+      asked = await request.json()
+      return HttpResponse.json({ id: 'r1' }, { status: 202 })
+    }),
+    http.post('/api/auth/reset/verify', async ({ request }) => {
+      finished.push(await request.json())
+      return finished.length === 1
+        ? HttpResponse.json({ detail: 'That code is wrong' }, { status: 400 })
+        : HttpResponse.json(ada)
+    })
+  )
+  const { router } = openApp('/login?redirect=/boards/b1')
+  await userEvent.click(await screen.findByRole('link', { name: 'Forgot your password?' }))
+  await userEvent.type(await screen.findByLabelText('Email'), 'ada@example.com')
+  expect(screen.queryByLabelText('Password')).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Send a code' }))
+  await userEvent.type(await screen.findByLabelText('Code'), '12345678')
+  expect(asked).toEqual({ email: 'ada@example.com' })
+  expect(screen.getByText('ada@example.com')).toBeVisible()
+  await userEvent.type(screen.getByLabelText('New password'), 'new password')
+  await userEvent.click(screen.getByRole('button', { name: 'Change password' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('That code is wrong')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Change password' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/boards/b1'))
+  expect(finished[1]).toEqual({ id: 'r1', code: '12345678', password: 'new password' })
+})
+
+test('a password reset can start over with another email', async () => {
+  let codes = 0
+  server.use(
+    signedOut,
+    boardList(),
+    http.post('/api/auth/reset', () =>
+      codes++ === 0
+        ? HttpResponse.json({ detail: 'Too many codes have been sent' }, { status: 429 })
+        : HttpResponse.json({ id: 'r1' }, { status: 202 })
+    ),
+    http.post('/api/auth/reset/verify', () => HttpResponse.json(ada))
+  )
+  const { router } = openApp('/reset')
+  await userEvent.type(await screen.findByLabelText('Email'), 'typo@example.com')
+  await userEvent.click(screen.getByRole('button', { name: 'Send a code' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Too many codes have been sent')
+  await userEvent.click(screen.getByRole('button', { name: 'Send a code' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Start over' }))
+  expect(screen.getByLabelText('Email')).toHaveValue('typo@example.com')
+  await userEvent.click(screen.getByRole('button', { name: 'Send a code' }))
+  await userEvent.type(await screen.findByLabelText('Code'), '12345678')
+  await userEvent.type(screen.getByLabelText('New password'), 'new password')
+  await userEvent.click(screen.getByRole('button', { name: 'Change password' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/boards'))
+})
+
+test.each(['/login', '/signup', '/reset'])('someone who is logged in skips %s', async (path) => {
   server.use(
     signedIn,
     boardList(),

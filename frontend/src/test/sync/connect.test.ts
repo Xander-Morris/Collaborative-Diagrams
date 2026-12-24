@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import { afterEach, expect, test, vi } from 'vitest'
 import { connectToBoard } from '@/src/sync/connect'
-import { AccessLostError } from '@/src/sync/engine'
+import { AccessLostError, LoggedOutError } from '@/src/sync/engine'
 import { server } from '../server'
 
 /** A socket whose outcome the test decides as soon as it is opened. */
@@ -49,6 +49,8 @@ test('only a missing board ends the session for good', async () => {
     server.use(http.post('/api/boards/b1/ticket', () => HttpResponse.json({ detail: 'No' }, { status })))
   answer(404)
   await expect(connectToBoard('b1')).rejects.toBeInstanceOf(AccessLostError)
+  answer(401)
+  await expect(connectToBoard('b1')).rejects.toBeInstanceOf(LoggedOutError)
   answer(500)
   await expect(connectToBoard('b1')).rejects.not.toBeInstanceOf(AccessLostError)
 })

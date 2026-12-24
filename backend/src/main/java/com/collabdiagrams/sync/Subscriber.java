@@ -11,10 +11,13 @@ interface Subscriber {
 	/** The board doesn't exist for this user. Clients stop retrying. */
 	CloseStatus NOT_FOUND = new CloseStatus(4404, "Board not found");
 
-	/** The user's role changed. Clients reconnect to learn the new one. */
+	/** The user's role changed, or their login ended. Clients reconnect to learn which. */
 	CloseStatus ACCESS_CHANGED = new CloseStatus(4001, "Access changed");
 
 	UUID userId();
+
+	/** Of the login this connection was opened with. */
+	int loginVersion();
 
 	/** The role announced to the client, or null before it has joined. */
 	Role role();

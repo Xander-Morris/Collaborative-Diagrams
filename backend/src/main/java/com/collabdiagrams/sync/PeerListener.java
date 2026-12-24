@@ -116,7 +116,7 @@ class PeerListener implements DisposableBean {
 		partial.append(part.text());
 		if (part.last()) {
 			json.readValue(partial.toString(), new TypeReference<List<PeerMessage>>() {
-			}).forEach(message -> rooms.with(message.board(), room -> room.hear(message)));
+			}).forEach(rooms::hear);
 		}
 	}
 

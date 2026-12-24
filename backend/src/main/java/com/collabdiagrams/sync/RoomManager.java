@@ -4,6 +4,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
+import com.collabdiagrams.auth.LoggedOut;
 import com.collabdiagrams.auth.UserRepository;
 import com.collabdiagrams.board.BoardRepository;
 import com.collabdiagrams.board.BoardService;
@@ -93,6 +94,19 @@ class RoomManager {
 			lease.room().shutdown();
 			return null;
 		});
+	}
+
+	/** Passes on what another server said. */
+	void hear(PeerMessage message) {
+		switch (message) {
+			case PeerMessage.AboutBoard about -> with(about.board(), room -> room.hear(about));
+			case PeerMessage.LoggedOut loggedOut -> forEach(room -> room.recheckLogin(loggedOut.user()));
+		}
+	}
+
+	@TransactionalEventListener
+	void onLoggedOut(LoggedOut event) {
+		forEach(room -> room.recheckLogin(event.userId()));
 	}
 
 	/** Rooms on other servers hear about it through {@link Peers}. */

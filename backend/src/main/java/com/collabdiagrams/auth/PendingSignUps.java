@@ -11,45 +11,34 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 class PendingSignUps {
 
-	/** Limits both how much mail a stranger can cause and how many codes they can guess. */
-	private static final int MAX_PER_EMAIL_PER_HOUR = 5;
-
-	private static final int MAX_ATTEMPTS = 5;
-
 	private final JdbcClient jdbc;
 
-	PendingSignUps(JdbcClient jdbc) {
+	private final CodeLimits limits;
+
+	PendingSignUps(JdbcClient jdbc, CodeLimits limits) {
 		this.jdbc = jdbc;
+		this.limits = limits;
 	}
 
 	record PendingSignUp(UUID id, String email, String displayName, String passwordHash, String codeHash) {
 	}
 
-	/** Returns false, and saves nothing, when this email has been sent too many codes. */
+	/** Returns false, and saves nothing, when this email or network address has caused too many codes. */
 	@Transactional
-	boolean add(PendingSignUp signUp) {
-		jdbc.sql("DELETE FROM pending_sign_up WHERE created_at < now() - interval '1 hour'").update();
-		// Requests for the same email take turns, so that they can't all pass the count at once.
-		jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:email, 0))")
-			.param("email", signUp.email())
-			.query((_, _) -> true)
-			.single();
-		var recent = jdbc.sql("SELECT count(*) FROM pending_sign_up WHERE email = :email")
-			.param("email", signUp.email())
-			.query(Integer.class)
-			.single();
-		if (recent >= MAX_PER_EMAIL_PER_HOUR) {
+	boolean add(PendingSignUp signUp, String networkAddress) {
+		if (!limits.allow("pending_sign_up", signUp.email(), networkAddress)) {
 			return false;
 		}
 		jdbc.sql("""
-				INSERT INTO pending_sign_up (id, email, display_name, password_hash, code_hash)
-				VALUES (:id, :email, :name, :passwordHash, :codeHash)
+				INSERT INTO pending_sign_up (id, email, display_name, password_hash, code_hash, network_address)
+				VALUES (:id, :email, :name, :passwordHash, :codeHash, :address)
 				""")
 			.param("id", signUp.id())
 			.param("email", signUp.email())
 			.param("name", signUp.displayName())
 			.param("passwordHash", signUp.passwordHash())
 			.param("codeHash", signUp.codeHash())
+			.param("address", networkAddress)
 			.update();
 		return true;
 	}
@@ -62,7 +51,7 @@ class PendingSignUps {
 				RETURNING email, display_name, password_hash, code_hash
 				""")
 			.param("id", id)
-			.param("max", MAX_ATTEMPTS)
+			.param("max", CodeLimits.MAX_ATTEMPTS)
 			.query((rs, _) -> new PendingSignUp(id, rs.getString("email"), rs.getString("display_name"),
 					rs.getString("password_hash"), rs.getString("code_hash")))
 			.optional();

@@ -1,5 +1,5 @@
 import { api, ApiError } from '../api/client'
-import { AccessLostError, type Socket } from './engine'
+import { AccessLostError, LoggedOutError, type Socket } from './engine'
 
 /** The API is same-origin, but the WebSocket can live on another host. See the design doc. */
 function socketUrl() {
@@ -12,6 +12,7 @@ export async function connectToBoard(boardId: string): Promise<{ socket: Socket;
     ;({ ticket } = await api<{ ticket: string }>(`/boards/${boardId}/ticket`, { method: 'POST' }))
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) throw new AccessLostError(error.message)
+    if (error instanceof ApiError && error.status === 401) throw new LoggedOutError(error.message)
     throw error
   }
   const socket = new WebSocket(socketUrl())

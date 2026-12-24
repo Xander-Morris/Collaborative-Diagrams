@@ -48,6 +48,11 @@ final class RecordingSubscriber implements Subscriber {
 	}
 
 	@Override
+	public int loginVersion() {
+		return 0;
+	}
+
+	@Override
 	public Role role() {
 		return role;
 	}

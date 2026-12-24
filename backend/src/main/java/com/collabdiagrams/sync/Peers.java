@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 
+import com.collabdiagrams.auth.LoggedOut;
 import com.collabdiagrams.board.BoardService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -82,6 +83,12 @@ class Peers implements DisposableBean {
 	@EventListener
 	void onAccessChanged(BoardService.AccessChanged event) {
 		send(List.of(new PeerMessage.Access(event.boardId())));
+	}
+
+	/** Also runs inside the transaction. */
+	@EventListener
+	void onLoggedOut(LoggedOut event) {
+		send(List.of(new PeerMessage.LoggedOut(event.userId())));
 	}
 
 	private void sendQueued() {

@@ -273,7 +273,8 @@ class SyncTest extends IntegrationTest {
 					var replica = new TestReplica();
 					for (int i = 0; i < 25; i++) {
 						var changes = Change.parse(JSON.valueToTree(op(create(node(name + "-" + i)))));
-						replica.deliver(committer.commit(id, user, UUID.randomUUID(), changes, replica));
+						var edit = new OperationCommitter.Edit(user, UUID.randomUUID(), changes);
+						replica.deliver(committer.commit(id, List.of(edit), replica).getFirst().op());
 					}
 					return replica.state();
 				}));

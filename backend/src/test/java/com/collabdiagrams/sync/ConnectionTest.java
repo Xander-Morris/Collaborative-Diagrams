@@ -30,7 +30,7 @@ class ConnectionTest {
 	private final CountDownLatch network = new CountDownLatch(1);
 
 	private final Connection connection = new Connection(session,
-			new Tickets.Ticket(UUID.randomUUID(), UUID.randomUUID()), null);
+			new Tickets.Ticket(UUID.randomUUID(), UUID.randomUUID(), 0), null);
 
 	@AfterEach
 	void stop() {
