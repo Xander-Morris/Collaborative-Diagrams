@@ -29,11 +29,12 @@ public class Mailer {
 	private final Path folder;
 
 	Mailer(JavaMailSender sender, @Value("${spring.mail.host}") String host, @Value("${app.mail.from}") String from,
-			@Value("${app.mail.folder}") Path folder) {
+			@Value("${app.mail.folder}") String folder) {
 		this.sender = sender;
 		this.host = host;
 		this.from = from;
-		this.folder = folder;
+		// Spring would look for a relative Path inside the web app, and fails on one that starts with "..".
+		this.folder = Path.of(folder);
 	}
 
 	public void send(String to, String subject, String text) {

@@ -25,8 +25,8 @@ import tools.jackson.databind.json.JsonMapper;
 /** Behaves like the browser app: keeps cookies and echoes the CSRF cookie in a header. */
 public class TestClient {
 
-	/** Where the server under test puts its email. */
-	static final Path MAIL = Path.of("target", "mail");
+	/** Where the server under test puts its email. Starts with ".." like the default, which once stopped it starting. */
+	static final Path MAIL = Path.of("..", "backend", "target", "mail");
 
 	private static final JsonMapper JSON = JsonMapper.shared();
 

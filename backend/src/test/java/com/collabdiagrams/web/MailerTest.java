@@ -56,6 +56,6 @@ class MailerTest {
 	}
 
 	private Mailer mailer(String host, Path folder) {
-		return new Mailer(sender, host, "app@example.com", folder);
+		return new Mailer(sender, host, "app@example.com", folder.toString());
 	}
 }
