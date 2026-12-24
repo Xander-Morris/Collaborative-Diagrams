@@ -5,7 +5,8 @@ This app draws inspiration from Mural.
 
 In progress. Accounts, boards, sharing, live sync, and an editor with text boxes, shapes, and connectors
 work today. See [docs/Editor.md](docs/Editor.md) for how the editor works, and [docs/Accounts.md](docs/Accounts.md) for
-accounts and sharing, and [docs/Testing.md](docs/Testing.md) for the tests.
+accounts and sharing, [docs/Testing.md](docs/Testing.md) for the tests, and [docs/Performance.md](docs/Performance.md)
+for load test results.
 
 - `backend/`: Java 25, Spring Boot, PostgreSQL
 - `frontend/`: TypeScript, React, Vite, Tailwind CSS, TanStack Query and Router
@@ -23,7 +24,8 @@ docker compose up -d             # database on port 5544, or: scripts/dev-db.sh
 cd frontend && npm install && npm run dev
 ```
 
-Open http://localhost:5173.
+Open http://localhost:5173. Signing up asks for an emailed code, which is printed in the backend's log unless `MAIL_HOST`
+is set. See [docs/RunningInstructions.md](docs/RunningInstructions.md#sign-up-codes) for sending real email.
 
 `JAVA_HOME` must point at JDK 25 if another version is your default.
 

@@ -5,10 +5,14 @@ import java.io.UncheckedIOException;
 import java.net.CookieManager;
 import java.net.HttpCookie;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
@@ -19,6 +23,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Behaves like the browser app: keeps cookies and echoes the CSRF cookie in a header. */
 public class TestClient {
+
+	/** Where the server under test puts its email. */
+	static final Path MAIL = Path.of("target", "mail");
 
 	private static final JsonMapper JSON = JsonMapper.shared();
 
@@ -54,9 +61,27 @@ public class TestClient {
 	}
 
 	void signUp(String name) {
+		userId = verify(startSignUp(name, email).text("id"), emailedCode(email)).text("id");
+	}
+
+	Response startSignUp(String name, String email) {
 		get("/api/me"); // Picks up the CSRF cookie.
-		userId = post("/api/auth/signup", Map.of("displayName", name, "email", email, "password", "correct horse"))
-			.text("id");
+		return post("/api/auth/signup", Map.of("displayName", name, "email", email, "password", "correct horse"));
+	}
+
+	Response verify(String signUpId, String code) {
+		return post("/api/auth/verify", Map.of("id", signUpId, "code", code));
+	}
+
+	/** The code in the latest email to an address. */
+	static String emailedCode(String email) {
+		try {
+			var text = Files.readString(MAIL.resolve(URLEncoder.encode(email, StandardCharsets.UTF_8) + ".txt"));
+			return text.replaceAll("(?s).*code is (\\d{6}).*", "$1");
+		}
+		catch (IOException ex) {
+			throw new UncheckedIOException(ex);
+		}
 	}
 
 	Response logIn(String email, String password) {

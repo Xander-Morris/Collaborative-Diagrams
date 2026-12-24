@@ -108,11 +108,79 @@ class AuthTest extends IntegrationTest {
 	void anEmailCanSignUpOnce() {
 		var ada = account("Ada");
 		var copycat = anonymous();
-		copycat.get("/api/me");
-		var response = copycat.post("/api/auth/signup",
-				Map.of("displayName", "Copycat", "email", ada.email().toUpperCase(), "password", "another password"));
-		assertThat(response.status()).isEqualTo(409);
+		assertThat(copycat.startSignUp("Copycat", ada.email().toUpperCase()).status()).isEqualTo(409);
 		assertThat(copycat.get("/api/me").status()).isEqualTo(401);
+	}
+
+	@Test
+	void thereIsNoAccountUntilTheCodeIsEntered() {
+		var ada = anonymous();
+		var started = ada.startSignUp("Ada", ada.email());
+		assertThat(started.status()).isEqualTo(202);
+		assertThat(ada.get("/api/me").status()).isEqualTo(401);
+		assertThat(ada.logIn(ada.email(), "correct horse").status()).isEqualTo(401);
+
+		var code = TestClient.emailedCode(ada.email());
+		assertThat(ada.verify(started.text("id"), wrong(code)).status()).isEqualTo(400);
+		assertThat(ada.get("/api/me").status()).isEqualTo(401);
+		assertThat(ada.verify(started.text("id"), code).status()).isEqualTo(201);
+		assertThat(ada.get("/api/me").text("email")).isEqualTo(ada.email());
+		assertThat(ada.verify(started.text("id"), code).status()).as("used twice").isEqualTo(400);
+	}
+
+	/** Otherwise the owner of an email could be tricked into confirming an account with someone else's password. */
+	@Test
+	void aCodeOnlyFinishesTheSignUpItWasSentFor() {
+		var ada = anonymous();
+		var mallory = anonymous();
+		var adas = ada.startSignUp("Ada", ada.email()).text("id");
+		var adasCode = TestClient.emailedCode(ada.email());
+		var mallorys = mallory.startSignUp("Mallory", ada.email()).text("id");
+		var mallorysCode = TestClient.emailedCode(ada.email());
+		// One time in a million the codes are the same.
+		if (!adasCode.equals(mallorysCode)) {
+			assertThat(ada.verify(adas, mallorysCode).status()).isEqualTo(400);
+		}
+		assertThat(ada.verify(adas, adasCode).status()).isEqualTo(201);
+		assertThat(mallory.verify(mallorys, mallorysCode).status()).as("the email is taken now").isEqualTo(409);
+	}
+
+	@Test
+	void codesStopWorkingAfterFiveGuesses() {
+		var ada = anonymous();
+		var id = ada.startSignUp("Ada", ada.email()).text("id");
+		var code = TestClient.emailedCode(ada.email());
+		for (int guess = 0; guess < 5; guess++) {
+			assertThat(ada.verify(id, wrong(code)).status()).isEqualTo(400);
+		}
+		assertThat(ada.verify(id, code).status()).isEqualTo(400);
+	}
+
+	@Test
+	void codesExpire() {
+		var ada = anonymous();
+		var id = ada.startSignUp("Ada", ada.email()).text("id");
+		jdbc.sql("UPDATE pending_sign_up SET created_at = now() - interval '16 minutes' WHERE id = :id")
+			.param("id", UUID.fromString(id))
+			.update();
+		assertThat(ada.verify(id, TestClient.emailedCode(ada.email())).status()).isEqualTo(400);
+	}
+
+	@Test
+	void anEmailIsSentFiveCodesAnHour() {
+		var ada = anonymous();
+		for (int sent = 0; sent < 5; sent++) {
+			assertThat(ada.startSignUp("Ada", ada.email()).status()).isEqualTo(202);
+		}
+		assertThat(ada.startSignUp("Ada", ada.email()).status()).isEqualTo(429);
+		jdbc.sql("UPDATE pending_sign_up SET created_at = now() - interval '61 minutes' WHERE email = :email")
+			.param("email", ada.email())
+			.update();
+		assertThat(ada.startSignUp("Ada", ada.email()).status()).isEqualTo(202);
+	}
+
+	private static String wrong(String code) {
+		return code.equals("000000") ? "000001" : "000000";
 	}
 
 	@Test

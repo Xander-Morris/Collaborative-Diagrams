@@ -1,6 +1,9 @@
 spring:
   application:
     name: collaborative-diagrams
+  config:
+    # Local secrets, kept out of git. Real environment variables win over it.
+    import: "optional:file:../.env[.properties]"
   threads:
     virtual:
       enabled: true
@@ -20,6 +23,21 @@ spring:
       initialize-schema: never # Flyway owns the schema.
       # The default runs every minute, which would keep a scale-to-zero database awake.
       cleanup-cron: "0 0 * * * *"
+  mail:
+    # Any SMTP server that supports STARTTLS. Empty means emails are saved to app.mail.folder instead of sent.
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp:
+        auth: true
+        starttls:
+          enable: true
+          required: true
+        connectiontimeout: 10000
+        timeout: 10000
+        writetimeout: 10000
   mvc:
     problemdetails:
       enabled: true
@@ -41,8 +59,17 @@ app:
   allowed-origins: ${ALLOWED_ORIGINS:}
   # Signs WebSocket tickets. Empty means a random key per process, so set it when running several instances.
   ticket-secret: ${TICKET_SECRET:}
+  # Operations between saved copies of a board. Opening a board replays at most about this many.
+  snapshot-interval: ${SNAPSHOT_INTERVAL:500}
+  mail:
+    # Mail servers usually only accept an address they know you own.
+    from: ${MAIL_FROM:${MAIL_USERNAME:}}
+    folder: ${MAIL_FOLDER:../.local/mail}
 
 management:
+  health:
+    mail:
+      enabled: false # A mail outage shouldn't mark the whole app as down.
   endpoints:
     web:
       exposure:

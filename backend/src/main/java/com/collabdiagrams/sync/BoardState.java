@@ -21,6 +21,13 @@ final class BoardState {
 		this(new LinkedHashMap<>());
 	}
 
+	/** The board that {@link #elements()} gave these elements for. */
+	static BoardState of(Collection<ObjectNode> elements) {
+		var state = new BoardState();
+		elements.forEach(element -> state.elements.put(element.get("id").stringValue(), element));
+		return state;
+	}
+
 	private BoardState(Map<String, ObjectNode> elements) {
 		this.elements = elements;
 	}

@@ -1,5 +1,7 @@
 package com.collabdiagrams.auth;
 
+import java.util.UUID;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -47,6 +49,13 @@ class AuthController {
 			@NotNull @Size(min = 8, max = 72) String password) {
 	}
 
+	/** Names a sign up that is waiting for its code. */
+	record SignUpStarted(UUID id) {
+	}
+
+	record VerifyRequest(@NotNull UUID id, @NotNull @Size(max = 20) String code) {
+	}
+
 	record LogInRequest(@NotNull @Size(max = 254) String email, @NotNull @Size(max = 72) String password) {
 	}
 
@@ -62,9 +71,15 @@ class AuthController {
 	}
 
 	@PostMapping("/auth/signup")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	SignUpStarted signUp(@Valid @RequestBody SignUpRequest body) {
+		return new SignUpStarted(auth.startSignUp(body.displayName(), body.email(), body.password()));
+	}
+
+	@PostMapping("/auth/verify")
 	@ResponseStatus(HttpStatus.CREATED)
-	User signUp(@Valid @RequestBody SignUpRequest body, HttpServletRequest request, HttpServletResponse response) {
-		return signIn(auth.signUp(body.displayName(), body.email(), body.password()), request, response);
+	User verify(@Valid @RequestBody VerifyRequest body, HttpServletRequest request, HttpServletResponse response) {
+		return signIn(auth.finishSignUp(body.id(), body.code()), request, response);
 	}
 
 	@PostMapping("/auth/login")

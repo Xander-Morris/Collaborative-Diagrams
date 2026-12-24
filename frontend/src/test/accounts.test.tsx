@@ -58,27 +58,72 @@ test('a failed login explains itself, and a good one shows the account', async (
   expect(router.state.location.pathname).toBe('/boards')
 })
 
-test('signing up creates the account, echoing the CSRF cookie', async () => {
+test('signing up takes the emailed code, echoing the CSRF cookie', async () => {
   document.cookie = 'XSRF-TOKEN=token-1'
   let csrf: string | null = null
   let sent: unknown
+  let verified: unknown
   server.use(
     signedOut,
     boardList(),
     http.post('/api/auth/signup', async ({ request }) => {
       csrf = request.headers.get('X-XSRF-TOKEN')
       sent = await request.json()
+      return HttpResponse.json({ id: 's1' }, { status: 202 })
+    }),
+    http.post('/api/auth/verify', async ({ request }) => {
+      verified = await request.json()
       return HttpResponse.json(ada, { status: 201 })
     })
   )
   openApp('/signup')
-  await userEvent.type(await screen.findByLabelText('Name'), 'Ada')
+  await userEvent.type(await screen.findByLabelText('Username'), 'Ada')
   await userEvent.type(screen.getByLabelText('Email'), 'ada@example.com')
   await userEvent.type(screen.getByLabelText('Password'), 'correct horse')
   await userEvent.click(screen.getByRole('button', { name: 'Sign up' }))
-  expect(await screen.findByText('Signed in as Ada')).toBeVisible()
+  await userEvent.type(await screen.findByLabelText('Code'), '123456')
+  expect(screen.getByText('ada@example.com')).toBeVisible()
   expect(csrf).toBe('token-1')
   expect(sent).toEqual({ displayName: 'Ada', email: 'ada@example.com', password: 'correct horse' })
+  await userEvent.click(screen.getByRole('button', { name: 'Finish signing up' }))
+  expect(await screen.findByText('Signed in as Ada')).toBeVisible()
+  expect(verified).toEqual({ id: 's1', code: '123456' })
+})
+
+test('a wrong code explains itself, and a new one or another email can be used', async () => {
+  let signUps = 0
+  const verified: unknown[] = []
+  server.use(
+    signedOut,
+    http.post('/api/auth/signup', () => HttpResponse.json({ id: `s${++signUps}` }, { status: 202 })),
+    http.post('/api/auth/verify', async ({ request }) => {
+      verified.push(await request.json())
+      return HttpResponse.json({ detail: 'That code is wrong' }, { status: 400 })
+    })
+  )
+  openApp('/signup')
+  await userEvent.type(await screen.findByLabelText('Username'), 'Ada')
+  await userEvent.type(screen.getByLabelText('Email'), 'typo@example.com')
+  await userEvent.type(screen.getByLabelText('Password'), 'correct horse')
+  await userEvent.click(screen.getByRole('button', { name: 'Sign up' }))
+  await userEvent.type(await screen.findByLabelText('Code'), '000000')
+  await userEvent.click(screen.getByRole('button', { name: 'Finish signing up' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('That code is wrong')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('We sent a new code')
+  expect(screen.queryByRole('alert')).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Finish signing up' }))
+  expect(await screen.findByRole('alert')).toBeVisible()
+  expect(verified).toEqual([
+    { id: 's1', code: '000000' },
+    { id: 's2', code: '000000' }
+  ])
+
+  await userEvent.click(screen.getByRole('button', { name: 'Change email' }))
+  expect(screen.getByLabelText('Username')).toHaveValue('Ada')
+  expect(screen.getByLabelText('Email')).toHaveValue('typo@example.com')
+  expect(screen.getByLabelText('Password')).toHaveValue('')
 })
 
 test.each(['/login', '/signup'])('someone who is logged in skips %s', async (path) => {

@@ -2,11 +2,29 @@
 
 ## Accounts
 
-Everyone needs an account: a name, an email, and a password. Opening a board or the board list while logged out leads to
-the log in page, and then back to where the person was going.
+Everyone needs an account: a username, an email, and a password. Usernames can contain spaces and be shared by several
+people; only the email has to be unique. Opening a board or the board list while logged out leads to the log in page, and then
+back to where the person was going.
 
 Passwords are stored as BCrypt hashes. The login itself is a session cookie, kept in Postgres, so it survives a backend
 restart.
+
+## Proving an email is yours
+
+Signing up sends a 6-digit code to the email, and the account is only created once that code is entered. Until then the
+sign up waits in the `pending_sign_up` table, where it can't log in, be invited to a board, or stop anyone else from
+using the address.
+
+It is a code rather than a link so that nobody can be tricked into finishing someone else's sign up. If a stranger signs
+up with your email and their password, the code reaches you, but it only works on the stranger's page.
+
+- A code works for 15 minutes and allows 5 guesses.
+- An email is sent at most 5 codes an hour. This limits guessing, and unwanted mail.
+- Reloading the page loses the sign up, so the person starts again.
+- Accounts made before this existed were never checked, and still work.
+
+Without a mail server, emails are saved in `.local/mail` and printed in the backend's log.
+[RunningInstructions.md](RunningInstructions.md) shows how to send real ones.
 
 ## Staying logged in
 
@@ -58,15 +76,15 @@ same server, which matters if the backend ever runs as several. `sync/presence.t
 
 ## Not there yet
 
-- Emails aren't verified, so someone could sign up with an address that isn't theirs and receive its invites.
 - There is no password reset.
 - Login attempts aren't limited.
 
-The first and last need solving before the app is public.
+Login attempts need a limit before the app is public.
 
 ## Where the code is
 
 - Backend: `auth/AuthService` signs people up and checks passwords, and `auth/AuthController` keeps them logged in.
+  `auth/PendingSignUps` holds the limits on codes, and `web/Mailer` sends them.
   `board/BoardService` checks every role.
 - Frontend: `requireUser` in `api/auth.ts` guards the pages that need an account. The rest is in `components/AuthForm`,
   `AccountMenu`, and `ShareMenu`.

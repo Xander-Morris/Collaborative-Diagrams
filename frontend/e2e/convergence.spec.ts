@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { SyncEngine, type Socket } from '../src/sync/engine'
 import type { Change } from '../src/sync/protocol'
-import { PASSWORD } from './account'
+import { emailedCode, PASSWORD } from './account'
 
 // The real client engine against the real server, with random edits and dropped connections. No browser involved.
 // Repeat a failure with: SYNC_SEED=<seed> npm run e2e -- convergence
@@ -39,7 +39,8 @@ async function account() {
   }
   await request('GET', '/api/me').catch(() => null) // Sets the CSRF cookie. The 401 has no body.
   const email = `${randomUUID()}@example.com`
-  await request('POST', '/api/auth/signup', { displayName: 'Ada', email, password: PASSWORD })
+  const { id } = await request('POST', '/api/auth/signup', { displayName: 'Ada', email, password: PASSWORD })
+  await request('POST', '/api/auth/verify', { id, code: await emailedCode(email) })
   return request
 }
 

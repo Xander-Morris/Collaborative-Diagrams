@@ -35,6 +35,8 @@ final class Room implements OperationCommitter.Replica {
 
 	private final OperationLog log;
 
+	private final Snapshots snapshots;
+
 	private final OperationCommitter committer;
 
 	private final Messages messages;
@@ -44,16 +46,20 @@ final class Room implements OperationCommitter.Replica {
 	/** Everyone connected, in the order they came. */
 	private final Map<Subscriber, Person> subscribers = new LinkedHashMap<>();
 
-	private final BoardState state = new BoardState();
+	private BoardState state = new BoardState();
 
 	private long seq;
 
-	Room(UUID boardId, BoardRepository boards, UserRepository users, OperationLog log, OperationCommitter committer,
-			Messages messages) {
+	/** Where the newest snapshot this room knows of was taken. */
+	private long snapshotSeq;
+
+	Room(UUID boardId, BoardRepository boards, UserRepository users, OperationLog log, Snapshots snapshots,
+			OperationCommitter committer, Messages messages) {
 		this.boardId = boardId;
 		this.boards = boards;
 		this.users = users;
 		this.log = log;
+		this.snapshots = snapshots;
 		this.committer = committer;
 		this.messages = messages;
 	}
@@ -67,7 +73,11 @@ final class Room implements OperationCommitter.Replica {
 				subscriber.close(Subscriber.NOT_FOUND);
 				return;
 			}
+			if (seq == 0) {
+				loadSnapshot();
+			}
 			log.after(boardId, seq).forEach(this::deliver);
+			saveSnapshotIfDue();
 			var role = board.get().role();
 			subscriber.role(role);
 			if (lastSeq != null && lastSeq <= seq && seq - lastSeq <= MAX_CATCH_UP) {
@@ -108,6 +118,7 @@ final class Room implements OperationCommitter.Replica {
 				var op = committer.commit(boardId, subscriber.userId(), opId, requested, this);
 				if (op.seq() > seq) {
 					deliver(op);
+					saveSnapshotIfDue();
 				}
 				else {
 					subscriber.send(messages.committed(op)); // A retry of something already delivered.
@@ -156,6 +167,33 @@ final class Room implements OperationCommitter.Replica {
 		seq = op.seq();
 		var message = messages.committed(op);
 		subscribers.keySet().forEach(subscriber -> subscriber.send(message));
+	}
+
+	private void loadSnapshot() {
+		snapshots.find(boardId).ifPresent(snapshot -> {
+			state = BoardState.of(snapshot.elements());
+			seq = snapshot.seq();
+			snapshotSeq = seq;
+		});
+	}
+
+	private void saveSnapshotIfDue() {
+		if (seq - snapshotSeq < snapshots.interval()) {
+			return;
+		}
+		snapshotSeq = seq;
+		var savedSeq = seq;
+		// Elements are replaced rather than modified, so copying the list is enough to save it while editing goes on.
+		var elements = List.copyOf(state.elements());
+		Thread.startVirtualThread(() -> {
+			try {
+				snapshots.save(boardId, savedSeq, elements);
+			}
+			catch (RuntimeException ex) {
+				// Nothing is lost. The next one covers these operations too.
+				logger.warn("Could not save a snapshot of board {}", boardId, ex);
+			}
+		});
 	}
 
 	private void remove(Subscriber subscriber) {

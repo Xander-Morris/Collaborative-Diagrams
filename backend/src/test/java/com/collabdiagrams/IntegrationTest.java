@@ -28,6 +28,10 @@ public abstract class IntegrationTest {
 
 	@DynamicPropertySource
 	static void database(DynamicPropertyRegistry registry) {
+		registry.add("spring.mail.host", () -> "");
+		// Low, so that most tests with several edits also go through snapshots.
+		registry.add("app.snapshot-interval", () -> 5);
+		registry.add("app.mail.folder", TestClient.MAIL::toString);
 		var url = System.getenv("TEST_DATABASE_URL");
 		if (url != null) {
 			registry.add("spring.datasource.url", () -> url);

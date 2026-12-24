@@ -46,6 +46,9 @@ class CollaborationTest extends IntegrationTest {
 	private OperationLog log;
 
 	@Autowired
+	private Snapshots snapshots;
+
+	@Autowired
 	private OperationCommitter committer;
 
 	@Autowired
@@ -203,7 +206,7 @@ class CollaborationTest extends IntegrationTest {
 	@Test
 	void peopleOnDifferentServersEndWithTheSameBoard() throws Exception {
 		var boardId = UUID.fromString(board);
-		var elsewhere = new Room(boardId, boards, users, log, committer, messages);
+		var elsewhere = new Room(boardId, boards, users, log, snapshots, committer, messages);
 		var linElsewhere = new RecordingSubscriber(UUID.fromString(linsAccount.userId()));
 		elsewhere.join(linElsewhere, null);
 		assertThat(linElsewhere.next("welcome").at("/snapshot/seq").longValue()).isEqualTo(2);

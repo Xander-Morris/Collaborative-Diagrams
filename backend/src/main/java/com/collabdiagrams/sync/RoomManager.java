@@ -24,15 +24,18 @@ class RoomManager {
 
 	private final OperationLog log;
 
+	private final Snapshots snapshots;
+
 	private final OperationCommitter committer;
 
 	private final Messages messages;
 
-	RoomManager(BoardRepository boards, UserRepository users, OperationLog log, OperationCommitter committer,
-			Messages messages) {
+	RoomManager(BoardRepository boards, UserRepository users, OperationLog log, Snapshots snapshots,
+			OperationCommitter committer, Messages messages) {
 		this.boards = boards;
 		this.users = users;
 		this.log = log;
+		this.snapshots = snapshots;
 		this.committer = committer;
 		this.messages = messages;
 	}
@@ -40,7 +43,7 @@ class RoomManager {
 	/** Every acquire needs exactly one {@link #release}. */
 	Room acquire(UUID boardId) {
 		return leases.compute(boardId, (_, lease) -> lease == null
-				? new Lease(new Room(boardId, boards, users, log, committer, messages), 1)
+				? new Lease(new Room(boardId, boards, users, log, snapshots, committer, messages), 1)
 				: new Lease(lease.room(), lease.holders() + 1))
 			.room();
 	}

@@ -20,7 +20,10 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** Rare timing and failures, arranged by standing in for the database. */
@@ -36,7 +39,9 @@ class RoomTest {
 
 	private final OperationLog log = mock(OperationLog.class);
 
-	private final Room room = new Room(boardId, boards, users, log, null, new Messages(JsonMapper.shared()));
+	private final Snapshots snapshots = mock(Snapshots.class);
+
+	private final Room room = new Room(boardId, boards, users, log, snapshots, null, new Messages(JsonMapper.shared()));
 
 	@BeforeEach
 	void adaCanEdit() {
@@ -97,6 +102,17 @@ class RoomTest {
 		var subscriber = new RecordingSubscriber(ada);
 		room.join(subscriber, null);
 		assertThat(subscriber.closeStatus()).isEqualTo(CloseStatus.SERVER_ERROR);
+	}
+
+	@Test
+	void failingToSaveASnapshotDisturbsNobody() throws Exception {
+		when(log.after(boardId, 0)).thenReturn(List.of(operation(1)));
+		when(snapshots.interval()).thenReturn(1L);
+		doThrow(new IllegalStateException("database down")).when(snapshots).save(boardId, 1, List.of());
+		var subscriber = new RecordingSubscriber(ada);
+		room.join(subscriber, null);
+		verify(snapshots, timeout(10_000)).save(boardId, 1, List.of());
+		assertThat(subscriber.next("welcome").at("/snapshot/seq").longValue()).isEqualTo(1);
 	}
 
 	@Test

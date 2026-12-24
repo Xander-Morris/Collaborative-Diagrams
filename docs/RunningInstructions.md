@@ -71,6 +71,31 @@ npm run dev
 
 Open http://localhost:5173.
 
+### Sign-up codes
+
+Signing up asks for a code sent by email. Nothing is really sent by default: the code is in the backend's log, and in a
+file named after the address in `.local\mail`.
+
+To send real email, create a file named `.env` in the repo root and restart the backend. Git ignores this file. Any
+provider that offers SMTP with STARTTLS works. For [Resend](https://resend.com):
+
+```properties
+MAIL_HOST=smtp.resend.com
+MAIL_PORT=587
+MAIL_USERNAME=resend
+MAIL_PASSWORD=<your Resend API key>
+MAIL_FROM=onboarding@resend.dev
+```
+
+`onboarding@resend.dev` only delivers to the email of the Resend account itself. To reach anyone else, verify a domain
+at Resend and use an address on it as `MAIL_FROM`.
+
+Environment variables with the same names win over the file, which is how to set them on a server. Always set `MAIL_HOST`
+where real people sign up.
+
+To go back to codes in the log for one terminal, run `$env:MAIL_HOST = " "` before starting the backend. The space
+matters, because PowerShell deletes a variable set to nothing.
+
 ## Stop the app
 
 Press Ctrl+C in the backend and frontend terminals. The database keeps running until you stop it:
@@ -100,7 +125,8 @@ npm run test:coverage
 
 Both fail below 100% coverage, as CI does. [Testing.md](Testing.md) says how to find what was missed.
 
-Browser tests, with the database and backend running. They use Microsoft Edge. If a frontend is already
+Browser tests, with the database and backend running, and the backend started with `$env:MAIL_HOST = " "`,
+because they read the codes from `.local\mail`. They use Microsoft Edge. If a frontend is already
 running on port 5173 they use it, so it must have been started with `$env:API_URL` set. Otherwise they start one:
 
 ```powershell
