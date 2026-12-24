@@ -3,6 +3,7 @@ package com.collabdiagrams.sync;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.LongStream;
 
 import com.collabdiagrams.IntegrationTest;
 import com.collabdiagrams.TestClient;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.json.JsonMapper;
 
 import static com.collabdiagrams.sync.Elements.create;
 import static com.collabdiagrams.sync.Elements.delete;
@@ -22,6 +24,9 @@ class HistoryTest extends IntegrationTest {
 
 	@Autowired
 	private JdbcClient jdbc;
+
+	@Autowired
+	private OperationLog log;
 
 	private TestClient ada;
 
@@ -106,6 +111,26 @@ class HistoryTest extends IntegrationTest {
 		assertThat(idsAt(7)).containsExactly("b", "c", "d", "e", "f");
 		assertThat(ada.get(versions + "/8").status()).isEqualTo(404);
 		assertThat(ada.get(versions + "/0").status()).isEqualTo(400);
+	}
+
+	/** As on a board from before older snapshots were kept. */
+	@Test
+	void openingAnOldVersionSavesTheNextPersonFromReplayingItAll() {
+		var ops = LongStream.rangeClosed(1, 120)
+			.mapToObj(seq -> new Operation(seq, UUID.randomUUID(), UUID.fromString(ada.userId()),
+					Change.parse(JsonMapper.shared().valueToTree(op(create(node("n" + seq)))))))
+			.toList();
+		log.append(UUID.fromString(board), ops);
+		var replayed = idsAt(110);
+		assertThat(replayed).hasSize(110).startsWith("n1").endsWith("n110");
+
+		// Without the start of the history, only a snapshot can explain the version.
+		jdbc.sql("DELETE FROM board_op WHERE board_id = :board AND seq <= 100")
+			.param("board", UUID.fromString(board))
+			.update();
+		assertThat(idsAt(110)).isEqualTo(replayed);
+		assertThat(idsAt(50)).hasSize(50);
+		assertThat(ada.get(versions + "/121").status()).isEqualTo(404);
 	}
 
 	private long snapshotSeq() {

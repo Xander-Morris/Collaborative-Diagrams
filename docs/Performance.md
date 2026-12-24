@@ -12,7 +12,9 @@ replays only the edits after it.
 - **Snapshots are only a shortcut.** The edits are still the source of truth. If a snapshot is missing or old, the
   server replays more edits and saves a new one, which is how boards from before snapshots get theirs.
 - **Editing doesn't wait for them.** They are saved in the background, and a failed save is only logged.
-- **Servers can overlap.** A snapshot never replaces a newer one.
+- **Servers can overlap.** The newest snapshot is always the one used, even if an older one is saved after it.
+- **A few old ones are kept.** One from every 5,000 edits (ten times the interval) stays, for opening
+  [earlier versions](History.md#earlier-versions). The rest are deleted as newer ones are saved.
 
 `SNAPSHOT_INTERVAL` changes the 500. A lower number means less to replay but more writing.
 

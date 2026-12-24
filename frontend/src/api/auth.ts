@@ -61,9 +61,14 @@ function useSignIn<Body>(path: string) {
   })
 }
 
-export function useLogOut() {
+export const useLogOut = () => useLeave<void>('/auth/logout')
+
+/** Deletes the account and every board this person owns. Asks for the password again. */
+export const useDeleteAccount = () => useLeave<{ password: string }>('/me/delete')
+
+function useLeave<Body>(path: string) {
   return useMutation({
-    mutationFn: () => api<void>('/auth/logout', { method: 'POST' }),
+    mutationFn: (body: Body) => api<void>(path, { method: 'POST', body }),
     // A full page load drops everything this person could see.
     onSuccess: () => window.location.assign('/')
   })

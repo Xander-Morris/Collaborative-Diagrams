@@ -62,16 +62,21 @@ class HistoryController {
 	@GetMapping("/{seq}")
 	Contents get(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID id, @PathVariable @Min(1) long seq) {
 		boards.require(id, user.id(), Role.EDITOR);
-		// Only the latest snapshot is kept, so versions from before it are replayed from the start.
-		var snapshot = snapshots.find(id).filter(found -> found.seq() <= seq);
+		var snapshot = snapshots.find(id, seq);
 		var state = snapshot.map(found -> BoardState.of(found.elements())).orElseGet(BoardState::new);
 		long reached = snapshot.map(Snapshots.Snapshot::seq).orElse(0L);
-		for (var op : log.between(id, reached, seq)) {
-			state.apply(op.changes());
-			reached = op.seq();
-		}
-		if (reached != seq) {
-			throw ApiException.notFound("Version not found");
+		while (reached < seq) {
+			// A part at a time, so that a long history is never in memory all at once.
+			var ops = log.between(id, reached, Math.min(seq, reached + snapshots.spacing()));
+			if (ops.isEmpty()) {
+				throw ApiException.notFound("Version not found");
+			}
+			ops.forEach(op -> state.apply(op.changes()));
+			reached = ops.getLast().seq();
+			if (ops.size() == snapshots.spacing()) {
+				// Boards from before these were kept get theirs here, so this is only slow once.
+				snapshots.save(id, reached, state.elements());
+			}
 		}
 		return new Contents(seq, List.copyOf(state.elements()));
 	}

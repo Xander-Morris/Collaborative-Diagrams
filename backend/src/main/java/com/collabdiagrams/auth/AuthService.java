@@ -4,11 +4,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
-import com.collabdiagrams.auth.PasswordResets.PasswordReset;
-import com.collabdiagrams.auth.PendingSignUps.PendingSignUp;
 import com.collabdiagrams.auth.UserRepository.Login;
 import com.collabdiagrams.web.ApiException;
 import com.collabdiagrams.web.Mailer;
@@ -76,19 +75,20 @@ public class AuthService {
 		if (users.findByEmail(address).isPresent()) {
 			throw emailTaken();
 		}
-		var code = "%06d".formatted(RANDOM.nextInt(1_000_000));
-		var signUp = new PendingSignUp(UUID.randomUUID(), address, displayName.strip(), passwords.encode(password),
-				passwords.encode(code));
-		if (!pending.add(signUp, networkAddress)) {
+		var id = UUID.randomUUID();
+		// Before hashing, which is slow enough that refused requests could keep the server busy with it.
+		if (!pending.reserve(id, address, displayName.strip(), networkAddress)) {
 			throw tooManyCodes();
 		}
+		var code = "%06d".formatted(RANDOM.nextInt(1_000_000));
+		pending.ready(id, passwords.encode(password), passwords.encode(code));
 		mailer.send(address, "Your Collaborative Diagrams code", """
 				Your code is %s
 
 				Enter it on the sign up page within 15 minutes.
 				If you didn't try to sign up, ignore this email and don't share the code.
 				""".formatted(code));
-		return signUp.id();
+		return id;
 	}
 
 	/** Not a transaction, because a wrong guess has to stay counted after this throws. */
@@ -113,12 +113,13 @@ public class AuthService {
 	/** Emails a code to the address if it has an account, without saying whether it does. */
 	UUID startReset(String email, String networkAddress) {
 		var address = normalize(email);
-		// Longer than for signing up, because there is an existing account to win by guessing for months.
-		var code = "%08d".formatted(RANDOM.nextInt(100_000_000));
-		var reset = new PasswordReset(UUID.randomUUID(), address, passwords.encode(code));
-		if (!resets.add(reset, networkAddress)) {
+		var id = UUID.randomUUID();
+		if (!resets.reserve(id, address, networkAddress)) {
 			throw tooManyCodes();
 		}
+		// Longer than for signing up, because there is an existing account to win by guessing for months.
+		var code = "%08d".formatted(RANDOM.nextInt(100_000_000));
+		resets.ready(id, passwords.encode(code));
 		if (users.findByEmail(address).isPresent()) {
 			mailer.send(address, "Reset your Collaborative Diagrams password", """
 					Your code is %s
@@ -127,7 +128,7 @@ public class AuthService {
 					If you didn't ask to reset your password, ignore this email and don't share the code.
 					""".formatted(code));
 		}
-		return reset.id();
+		return id;
 	}
 
 	/** Only partly a transaction, because a wrong guess has to stay counted after this throws. */
@@ -146,8 +147,31 @@ public class AuthService {
 		});
 		resets.deleteAll(reset.email());
 		attempts.forget(reset.email());
-		sessions.findByPrincipalName(login.user().id().toString()).keySet().forEach(sessions::deleteById);
+		endSessions(login.user().id());
 		return login;
+	}
+
+	/**
+	 * Deletes someone's account and the boards they own. Their edits to other people's boards stay, because those
+	 * boards are made of them, but no longer say whose they were.
+	 */
+	void deleteAccount(UUID id, String password, String networkAddress) {
+		var email = users.find(id).orElseThrow(() -> ApiException.unauthorized("Log in first")).email();
+		// Someone at a computer that was left logged in shouldn't be able to do this, or to guess without limit.
+		checkPassword(email, password, networkAddress).orElseThrow(() -> ApiException.forbidden("Wrong password"));
+		transaction.executeWithoutResult(_ -> {
+			// Boards before the account, the order in which saving an edit locks them. Otherwise the two could deadlock.
+			events.publishEvent(new AccountDeleted(id));
+			users.erase(id);
+			events.publishEvent(new LoggedOut(id));
+		});
+		resets.deleteAll(email);
+		attempts.forget(email);
+		endSessions(id);
+	}
+
+	private void endSessions(UUID userId) {
+		sessions.findByPrincipalName(userId.toString()).keySet().forEach(sessions::deleteById);
 	}
 
 	private static void requireUsable(String password) {
@@ -172,16 +196,22 @@ public class AuthService {
 		return ApiException.conflict("That email already has an account. Log in instead");
 	}
 
-	/** Once there have been too many wrong passwords, even the right one is refused for a while. */
 	Login logIn(String email, String password, String networkAddress) {
-		var address = normalize(email);
+		return checkPassword(normalize(email), password, networkAddress)
+			.orElseThrow(() -> ApiException.unauthorized("Wrong email or password"));
+	}
+
+	/**
+	 * Empty when the password is wrong. Once that has happened too many times, even the right one is refused for a
+	 * while.
+	 */
+	private Optional<Login> checkPassword(String address, String password, String networkAddress) {
 		if (!attempts.start(address, networkAddress)) {
 			throw ApiException.tooManyRequests("Too many wrong passwords. Try again in 15 minutes, or reset your password");
 		}
 		var login = users.findLogin(address)
-			.filter(found -> passwords.matches(password, found.passwordHash()))
-			.orElseThrow(() -> ApiException.unauthorized("Wrong email or password"));
-		attempts.succeeded(address, networkAddress);
+			.filter(found -> passwords.matches(password, found.passwordHash()));
+		login.ifPresent(_ -> attempts.succeeded(address, networkAddress));
 		return login;
 	}
 }

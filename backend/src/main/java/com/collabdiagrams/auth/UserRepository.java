@@ -22,7 +22,7 @@ public class UserRepository {
 		this.jdbc = jdbc;
 	}
 
-	/** @param version goes up when the password is reset, which ends every earlier login */
+	/** @param version goes up when the password is reset or the account deleted, which ends every earlier login */
 	record Login(User user, String passwordHash, int version) {
 	}
 
@@ -51,8 +51,21 @@ public class UserRepository {
 			.optional();
 	}
 
+	/**
+	 * Forgets who someone was. The row stays, because the history of other people's boards refers to it, and it can
+	 * never be logged in to again.
+	 */
+	void erase(UUID id) {
+		jdbc.sql("""
+				UPDATE app_user SET display_name = 'Deleted user', email = NULL, password_hash = NULL, github_id = NULL,
+				       login_version = login_version + 1
+				WHERE id = :id
+				""").param("id", id).update();
+	}
+
+	/** Empty when the account was deleted. */
 	public Optional<User> find(UUID id) {
-		return jdbc.sql(SELECT + "WHERE id = :id").param("id", id).query(UserRepository::user).optional();
+		return jdbc.sql(SELECT + "WHERE id = :id AND email IS NOT NULL").param("id", id).query(UserRepository::user).optional();
 	}
 
 	public Optional<User> findByEmail(String email) {

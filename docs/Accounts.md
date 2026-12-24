@@ -22,6 +22,8 @@ up with your email and their password, the code reaches you, but it only works o
 - An email is sent at most 5 codes an hour. This limits guessing, and unwanted mail.
 - A network address can cause at most 20 codes an hour, so one visitor can't send mail to many strangers. Finished sign
   ups don't count, so an office or a class can share an address.
+- A request over a limit is refused before its password and code are hashed. Hashing is slow on purpose, so a stranger
+  could otherwise keep the server busy with requests that get nowhere.
 - Reloading the page loses the sign up, so the person starts again.
 - Accounts made before this existed were never checked, and still work.
 
@@ -78,6 +80,19 @@ who is remembered goes from the home page straight to their boards.
 
 Logging out ends the session on the server, so a copied cookie stops working too.
 
+## Deleting an account
+
+"Delete account" in the account menu asks for the password again, in case the computer was left logged in. Wrong ones
+count towards the same limit as logging in.
+
+- **Boards they own are deleted for everyone**, and close at once for anyone who has them open.
+- **They leave everyone else's boards, but what they drew stays.** A board is stored as the list of its edits, so
+  taking theirs out would break it. History credits those edits to "Deleted user".
+- **Every login ends**, on every browser and server.
+- **The name, email, and password are erased.** The empty `app_user` row stays, because the edits refer to it. The email
+  can be used to sign up again, which makes a new account with nothing in it. A sign up for that email that was never
+  finished may hold it until codes are next cleaned up, an hour or more later.
+
 ## The old guest mode
 
 People used to be able to draw without an account, on boards that lasted 24 hours. The migration `V4__remove_guests.sql`
@@ -117,8 +132,9 @@ browser, and `sync/Room` on the server. All of this also works between people co
 
 ## Where the code is
 
-- Backend: `auth/AuthService` signs people up and checks passwords, and `auth/AuthController` keeps them logged in.
+- Backend: `auth/AuthService` signs people up, checks passwords, and deletes accounts, and `auth/AuthController` keeps them logged in.
   `auth/LoginAttempts` limits password guesses, `auth/PendingSignUps` and `auth/PasswordResets` hold the codes,
   `auth/CodeLimits` limits them, and `web/Mailer` sends them. `board/BoardService` checks every role.
+  It also removes the boards of a deleted account.
 - Frontend: `requireUser` in `api/auth.ts` guards the pages that need an account. The rest is in `components/AuthForm`,
   `ResetPassword`, `AccountMenu`, and `ShareMenu`.

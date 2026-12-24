@@ -27,12 +27,15 @@ thousand shapes, which is sent in parts.
 The history button lists versions, newest first, with who edited. Picking one shows it on the canvas without changing
 anything. **Restore this version** then makes the board match it.
 
-- **Nothing extra is saved.** Every edit is already in `board_op`, so a version is just a position in that list. All the
+- **A version is just a position in the list of edits**, which is already in `board_op`. All the
   edits within the same ten minutes of the clock are shown as one version, which is the board after the last of them.
   To get back something from a moment ago, use undo.
-- **Opening a version replays the edits up to it**, starting from the snapshot if the version is newer than that. Older
-  ones start from the beginning, which took about a quarter of a second for 50,000 edits in
-  [these measurements](Performance.md#opening-a-board).
+- **Opening a version replays the edits up to it**, starting from the nearest earlier snapshot. About one snapshot in
+  every 5,000 edits is kept for this, so an old version of a long-lived board opens about as fast as a recent one. A board
+  from before they were kept is replayed from the start once, which saves them for next time.
+- **The list reads only the edits it shows.** It steps back through an index on the time of each edit, from one ten
+  minutes to the one before. On a board with 50,000 edits, a page takes 2.5 ms instead of the 100 ms it took to group
+  them all.
 - **Restoring is an ordinary edit.** The browser works out the difference between the two boards and submits it. The
   usual permission checks apply, nothing is erased from the history, and it can be undone.
 - **Only editors can see history**, because it can show things deleted before the board was shared.

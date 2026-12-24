@@ -64,6 +64,18 @@ public class BoardRepository {
 		jdbc.sql("DELETE FROM board WHERE id = :id").param("id", id).update();
 	}
 
+	/** Returns the boards that were deleted. */
+	List<UUID> deleteOwnedBy(UUID userId) {
+		return jdbc.sql("DELETE FROM board WHERE owner_id = :user RETURNING id")
+			.param("user", userId)
+			.query(UUID.class)
+			.list();
+	}
+
+	void leaveAll(UUID userId) {
+		jdbc.sql("DELETE FROM board_member WHERE user_id = :user").param("user", userId).update();
+	}
+
 	/** Never lowers the role of someone who is already a member. */
 	void join(UUID boardId, UUID userId, Role role) {
 		jdbc.sql("""

@@ -65,18 +65,39 @@ class OperationLog {
 			.list();
 	}
 
-	/** One version for every ten minutes in which anyone edited, newest first, from before {@code seq}. */
+	/**
+	 * One version for every ten minutes in which anyone edited, newest first, from before the one that {@code seq} is
+	 * in. Steps from each to the one before through an index, so it reads only the edits in the versions it returns.
+	 */
 	List<Version> versions(UUID boardId, long seq, int limit) {
 		return jdbc.sql("""
-				SELECT max(op.seq) AS seq, max(op.created_at) AS saved_at, count(*) AS edits,
-				       jsonb_agg(DISTINCT jsonb_build_object(
-				           'id', u.id, 'displayName', u.display_name, 'color', u.color)) AS people
-				FROM board_op op JOIN app_user u ON u.id = op.actor_id
-				WHERE op.board_id = :board
-				GROUP BY date_bin('10 minutes', op.created_at, CAST('epoch' AS timestamptz))
-				HAVING max(op.seq) < :seq
-				ORDER BY max(op.seq) DESC
-				LIMIT :limit
+				WITH RECURSIVE stretch AS (
+				    SELECT 1 AS number, (
+				        SELECT date_bin('10 minutes', max(created_at), CAST('epoch' AS timestamptz))
+				        FROM board_op
+				        WHERE board_id = :board AND created_at < COALESCE((
+				            SELECT date_bin('10 minutes', created_at, CAST('epoch' AS timestamptz))
+				            FROM board_op WHERE board_id = :board AND seq = :seq
+				        ), 'infinity')
+				    ) AS began
+				    UNION ALL
+				    SELECT number + 1, (
+				        SELECT date_bin('10 minutes', max(created_at), CAST('epoch' AS timestamptz))
+				        FROM board_op
+				        WHERE board_id = :board AND created_at < began
+				    )
+				    FROM stretch WHERE began IS NOT NULL AND number < :limit
+				)
+				SELECT version.* FROM stretch CROSS JOIN LATERAL (
+				    SELECT max(op.seq) AS seq, max(op.created_at) AS saved_at, count(*) AS edits,
+				           jsonb_agg(DISTINCT jsonb_build_object(
+				               'id', u.id, 'displayName', u.display_name, 'color', u.color)) AS people
+				    FROM board_op op JOIN app_user u ON u.id = op.actor_id
+				    WHERE op.board_id = :board AND op.created_at >= began
+				      AND op.created_at < began + interval '10 minutes'
+				) version
+				WHERE began IS NOT NULL
+				ORDER BY began DESC
 				""")
 			.param("board", boardId)
 			.param("seq", seq)

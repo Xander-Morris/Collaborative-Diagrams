@@ -75,7 +75,7 @@ public class TestClient {
 		}
 	}
 
-	void signUp(String name) {
+	public void signUp(String name) {
 		userId = verify(startSignUp(name, email).text("id"), emailedCode(email)).text("id");
 	}
 
@@ -99,7 +99,7 @@ public class TestClient {
 		}
 	}
 
-	Response startReset(String email) {
+	public Response startReset(String email) {
 		get("/api/me"); // Picks up the CSRF cookie.
 		return post("/api/auth/reset", Map.of("email", email));
 	}

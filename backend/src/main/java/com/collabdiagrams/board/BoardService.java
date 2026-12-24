@@ -3,10 +3,12 @@ package com.collabdiagrams.board;
 import java.util.List;
 import java.util.UUID;
 
+import com.collabdiagrams.auth.AccountDeleted;
 import com.collabdiagrams.auth.AuthService;
 import com.collabdiagrams.auth.UserRepository;
 import com.collabdiagrams.web.ApiException;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -77,6 +79,13 @@ public class BoardService {
 		require(boardId, userId, Role.OWNER);
 		boards.delete(boardId);
 		events.publishEvent(new AccessChanged(boardId));
+	}
+
+	/** Deletes the boards this person owns, for everyone, and takes them off the rest. */
+	@EventListener
+	public void onAccountDeleted(AccountDeleted event) {
+		boards.deleteOwnedBy(event.userId()).forEach(id -> events.publishEvent(new AccessChanged(id)));
+		boards.leaveAll(event.userId());
 	}
 
 	/** Saves a shared board to the user's list with the access its link grants. */

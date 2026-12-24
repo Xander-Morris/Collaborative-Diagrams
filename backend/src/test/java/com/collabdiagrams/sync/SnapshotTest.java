@@ -117,4 +117,17 @@ class SnapshotTest extends IntegrationTest {
 		snapshots.save(board, 4, List.of());
 		assertThat(snapshots.find(board).orElseThrow().seq()).isEqualTo(6);
 	}
+
+	@Test
+	void theFirstOfEveryFiftyOperationsIsKeptForOldVersions() throws Exception {
+		awaitSnapshot(5);
+		for (long seq = 10; seq <= 115; seq += 5) {
+			snapshots.save(board, seq, List.of());
+		}
+		assertThat(jdbc.sql("SELECT seq FROM board_snapshot WHERE board_id = :board ORDER BY seq")
+			.param("board", board)
+			.query(Long.class)
+			.list()).containsExactly(5L, 50L, 100L, 115L);
+		assertThat(snapshots.find(board, 99).orElseThrow().seq()).isEqualTo(50);
+	}
 }

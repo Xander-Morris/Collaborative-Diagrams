@@ -213,6 +213,40 @@ test('logging out reloads the site, so nothing private stays in memory', async (
   await waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
 })
 
+test('deleting an account takes the password, then reloads the site', async () => {
+  const assign = vi.fn()
+  vi.stubGlobal('location', { ...window.location, origin: window.location.origin, assign })
+  const sent: unknown[] = []
+  server.use(
+    signedIn,
+    boardList(),
+    http.post('/api/me/delete', async ({ request }) => {
+      sent.push(await request.json())
+      return sent.length === 1
+        ? HttpResponse.json({ detail: 'Wrong password' }, { status: 403 })
+        : new HttpResponse(null, { status: 204 })
+    })
+  )
+  openApp('/boards')
+  await userEvent.click(await screen.findByRole('button', { name: 'Account' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete account' }))
+  expect(screen.getByText(/every board you own/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByLabelText('Password')).toBeNull()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Delete account' }))
+  await userEvent.type(screen.getByLabelText('Password'), 'wrong')
+  await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Wrong password')
+  expect(assign).not.toHaveBeenCalled()
+
+  await userEvent.clear(screen.getByLabelText('Password'))
+  await userEvent.type(screen.getByLabelText('Password'), 'correct horse')
+  await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }))
+  await waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
+  expect(sent[1]).toEqual({ password: 'correct horse' })
+})
+
 test('redirects stay on this site', () => {
   expect(redirectSearch({ redirect: '/boards/b1' })).toEqual({ redirect: '/boards/b1' })
   for (const redirect of ['//evil.com', '/\\evil.com', '/\t/evil.com', 'https://evil.com', 'javascript:alert(1)', 5]) {

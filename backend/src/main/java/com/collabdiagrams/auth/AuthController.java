@@ -70,6 +70,9 @@ class AuthController {
 	record LogInRequest(@NotNull @Size(max = 254) String email, @NotNull @Size(max = 72) String password) {
 	}
 
+	record DeleteRequest(@NotNull @Size(max = 72) String password) {
+	}
+
 	/** The app asks this whenever it opens, which is what keeps people logged in. */
 	@GetMapping("/me")
 	User me(@AuthenticationPrincipal UserPrincipal principal, HttpServletRequest request,
@@ -113,6 +116,15 @@ class AuthController {
 		// This browser may have been logged in too, with a session that has just been deleted.
 		request.getSession().invalidate();
 		return signIn(login, request, response);
+	}
+
+	/** Not a DELETE, because some proxies drop its body. */
+	@PostMapping("/me/delete")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void deleteAccount(@AuthenticationPrincipal UserPrincipal principal, @Valid @RequestBody DeleteRequest body,
+			HttpServletRequest request) {
+		auth.deleteAccount(principal.id(), body.password(), request.getRemoteAddr());
+		request.getSession().invalidate();
 	}
 
 	private User signIn(UserRepository.Login login, HttpServletRequest request, HttpServletResponse response) {
