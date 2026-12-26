@@ -3,7 +3,7 @@
 A web app that allows you to collaborate with others on the creation of diagrams/text with any combination of shapes/text.
 This app draws inspiration from Mural. 
 
-In progress. Accounts, boards, sharing, live sync, version history, exports, and an editor with text boxes, sticky
+Accounts, boards, sharing, live sync, version history, exports, and an editor with text boxes, sticky
 notes, shapes, connectors, colours, copy and paste, pictures and videos, and undo work today. See [docs/Editor.md](docs/Editor.md) for how the editor works, and [docs/Accounts.md](docs/Accounts.md) for
 accounts and sharing, [docs/Testing.md](docs/Testing.md) for the tests, and [docs/Performance.md](docs/Performance.md)
 for load test results, [docs/History.md](docs/History.md) for undo and earlier versions,
