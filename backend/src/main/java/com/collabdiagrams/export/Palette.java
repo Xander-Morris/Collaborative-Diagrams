@@ -15,6 +15,9 @@ record Palette(Color fill, Color line, Color text, Color highlight) {
 
 	static final Color PAGE = Color.WHITE;
 
+	/** Stands in for a video, or a picture that can't be drawn. */
+	static final Color MISSING = Color.decode("#ececef");
+
 	private static final Palette PLAIN = new Palette(Color.WHITE, MUTED, HEADING, null);
 
 	private static final Map<String, Palette> COLORS = Map.of(

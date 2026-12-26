@@ -24,7 +24,7 @@ final class Painter {
 	private Painter() {
 	}
 
-	static void paint(Drawing drawing, Typeface typeface, Graphics2D graphics) {
+	static void paint(Drawing drawing, Typeface typeface, Pictures pictures, Graphics2D graphics) {
 		graphics.translate(-drawing.bounds().getX(), -drawing.bounds().getY());
 		graphics.setColor(Palette.PAGE);
 		graphics.fill(drawing.bounds());
@@ -32,8 +32,19 @@ final class Painter {
 			switch (mark) {
 				case Drawing.Path path -> path(path, graphics);
 				case Drawing.Text text -> text(text, typeface, graphics);
+				case Drawing.Picture picture -> picture(picture, pictures, graphics);
 			}
 		}
+	}
+
+	private static void picture(Drawing.Picture picture, Pictures pictures, Graphics2D graphics) {
+		pictures.decode(picture.media()).ifPresentOrElse(
+				image -> graphics.drawImage(image, new AffineTransform(picture.w() / image.getWidth(), 0, 0,
+						picture.h() / image.getHeight(), picture.x(), picture.y()), null),
+				() -> {
+					graphics.setColor(Palette.MISSING);
+					graphics.fill(new Rectangle2D.Double(picture.x(), picture.y(), picture.w(), picture.h()));
+				});
 	}
 
 	private static void path(Drawing.Path path, Graphics2D graphics) {

@@ -41,6 +41,9 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  web:
+    resources:
+      add-mappings: false # FrontendConfig has its own.
 
 server:
   port: ${PORT:8080}
@@ -57,8 +60,8 @@ server:
         max-age: 90d
 
 app:
-  # Origins allowed to open WebSockets, comma separated. Empty means same origin only.
-  allowed-origins: ${ALLOWED_ORIGINS:}
+  # Origins allowed to open WebSockets, comma separated. Empty means same origin only. Render sets the second one.
+  allowed-origins: ${ALLOWED_ORIGINS:${RENDER_EXTERNAL_URL:}}
   # Signs WebSocket tickets. Empty means a random key per process, so set the same one
   # everywhere when running several instances.
   ticket-secret: ${TICKET_SECRET:}
@@ -68,6 +71,10 @@ app:
   peer-interval: ${PEER_INTERVAL:10s}
   # How long an export may take before its server is taken to have died, and another tries it.
   export-lease: ${EXPORT_LEASE:5m}
+  # Space for pictures and videos, which are kept in the database. A full database would stop everything else too.
+  media:
+    per-person: ${MEDIA_PER_PERSON:100MB}
+    total: ${MEDIA_TOTAL:500MB}
   mail:
     # Mail servers usually only accept an address they know you own.
     from: ${MAIL_FROM:${MAIL_USERNAME:}}

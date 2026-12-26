@@ -8,6 +8,7 @@ import type { BoardDocument } from '@/src/sync/document'
 import type { Change, Element, NodeElement } from '@/src/sync/protocol'
 import { COLORS } from '../../canvas/colors'
 import { ToolButton } from './DrawingToolbar'
+import { showsMedia } from '../../canvas/media'
 import { connectorEnds } from '../../canvas/geometry'
 
 /** Space between the bar and the selection, which leaves the resize handles free. */
@@ -65,6 +66,7 @@ export function Beside({ elements, document, rows, wide, children }: BesideProps
 /** What can be done to the selection. */
 export function SelectionBar({ elements, submit, onFront, onBack, onDuplicate, onDelete }: Omit<Props, 'document'>) {
   const nodes = elements.filter((element) => element.kind === 'node')
+  const colorable = nodes.filter((node) => !showsMedia(node))
   const connectors = elements.filter((element) => element.kind === 'connector')
 
   const setStyle = (style: 'solid' | 'dashed') => {
@@ -74,7 +76,7 @@ export function SelectionBar({ elements, submit, onFront, onBack, onDuplicate, o
 
   return (
     <Toolbar.Root aria-label="Selection" className="flex gap-1 rounded-xl border bg-card p-1 shadow-md">
-      {nodes.length > 0 && <ColorPicker nodes={nodes} submit={submit} />}
+      {colorable.length > 0 && <ColorPicker nodes={colorable} submit={submit} />}
       {connectors.length > 0 &&
         (['solid', 'dashed'] as const).map((style) => (
           <ToolButton

@@ -150,6 +150,7 @@ function Editor({ boardId }: { boardId: string }) {
       <div className="flex min-h-0 flex-1">
         <main className="relative min-w-0 flex-1">
           <BoardCanvas
+            boardId={boardId}
             document={past ?? document}
             editable={drawable}
             tool={tool}

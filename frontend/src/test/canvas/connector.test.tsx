@@ -38,7 +38,14 @@ test('a dashed connector is dashed while it is drawn', () => {
 
 test('a connector whose shapes are gone draws nothing', () => {
   const props = { id: 'ab', source: 'a', target: 'b', data: { element: connector('ab', 'a', 'b') } }
-  const actions = { editing: null, resizable: false, finishEditing: () => {}, setTyping: () => {}, resize: () => {} }
+  const actions = {
+    boardId: 'b1',
+    editing: null,
+    resizable: false,
+    finishEditing: () => {},
+    setTyping: () => {},
+    resize: () => {}
+  }
   const { container } = render(
     <ReactFlowProvider>
       <CanvasContext value={actions}>

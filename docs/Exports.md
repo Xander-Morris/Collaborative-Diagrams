@@ -55,6 +55,7 @@ change here.
 
 Exports differ from the screen in a few ways:
 
+- **Videos and some pictures are grey boxes.** [Media.md](Media.md#in-exports) says which.
 - **Lines of text can break in slightly different places**, because Java and the browser measure text differently.
 - **Arial, Times New Roman, and Courier New become Liberation fonts**, which are free and have letters of the same width.
 - **Characters that a font lacks use the server's fonts** in PNG and PDF, so emoji aren't in colour. A minimal Linux image

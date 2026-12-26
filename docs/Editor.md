@@ -45,7 +45,7 @@ connectors solid or dashed. It can also duplicate and delete. Hold `Shift` and d
 | `]` and `[`                      | Bring to front and send to back                   |
 
 On a Mac, use `Cmd` in place of `Ctrl`. Copying shapes also copies the connectors between them. Pasting plain text makes a
-text box.
+text box. Pasting or dropping a picture, GIF, or video adds it to the board, and so does pasting a YouTube link, as [Media.md](Media.md) describes.
 
 The history button in the header shows earlier versions of the board. See [History.md](History.md).
 

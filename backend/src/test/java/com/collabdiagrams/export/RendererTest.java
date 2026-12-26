@@ -3,16 +3,23 @@ package com.collabdiagrams.export;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import javax.imageio.ImageIO;
 import javax.xml.parsers.DocumentBuilderFactory;
 
+import com.collabdiagrams.media.MediaStore;
 import com.collabdiagrams.sync.Elements;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -26,6 +33,12 @@ class RendererTest {
 
 	private static final JsonMapper JSON = JsonMapper.shared();
 
+	private static final Map<String, MediaStore.File> FILES = Map.of(
+			"red", new MediaStore.File("image/png", picture(10, 10)),
+			"large", new MediaStore.File("image/png", picture(4000, 2000)),
+			"damaged", new MediaStore.File("image/png", Arrays.copyOf(picture(10, 10), 20)),
+			"webp", new MediaStore.File("image/webp", "RIFF    WEBP".getBytes(StandardCharsets.UTF_8)));
+
 	private static Typeface typeface;
 
 	private static Renderer renderer;
@@ -36,12 +49,33 @@ class RendererTest {
 		renderer = new Renderer(typeface);
 	}
 
+	private static byte[] picture(int width, int height) {
+		var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+		var graphics = image.createGraphics();
+		graphics.setColor(Color.RED);
+		graphics.fillRect(0, 0, width, height);
+		graphics.dispose();
+		var file = new ByteArrayOutputStream();
+		try {
+			ImageIO.write(image, "png", file);
+		}
+		catch (IOException ex) {
+			throw new UncheckedIOException(ex);
+		}
+		return file.toByteArray();
+	}
+
+	private static ObjectNode media(String shape, String file) {
+		return node("m", Map.of("shape", shape, "label", "", "media", file));
+	}
+
 	private static ObjectNode node(String id, Map<String, Object> props) {
 		return JSON.<ObjectNode>valueToTree(Elements.node(id)).setAll(JSON.<ObjectNode>valueToTree(props));
 	}
 
 	private static byte[] render(Format format, ObjectNode... elements) throws Exception {
-		return renderer.render(Drawing.of(List.of(elements), typeface), format);
+		return renderer.render(Drawing.of(List.of(elements), typeface), format,
+				media -> Optional.ofNullable(FILES.get(media)));
 	}
 
 	/** A red box and a sticky note with an arrow between them, 624 by 144 with margins. */
@@ -75,6 +109,51 @@ class RendererTest {
 		var strip = png(node("a", Map.of("x", -1_000_000)), node("b", Map.of("x", 1_000_000)));
 		assertThat(strip.getWidth()).isBetween(19_999, 20_000);
 		assertThat(strip.getHeight()).isEqualTo(1);
+	}
+
+	@Test
+	void picturesFillTheirBoxes() throws Exception {
+		for (var file : List.of("red", "large")) {
+			var image = png(media("image", file));
+			assertThat(new Color(image.getRGB(70, 70))).isEqualTo(Color.RED);
+			assertThat(new Color(image.getRGB(378, 218))).isEqualTo(Color.RED);
+			assertThat(new Color(image.getRGB(60, 60))).isEqualTo(Color.WHITE);
+		}
+		try (var pdf = Loader.loadPDF(render(Format.PDF, media("image", "red")))) {
+			assertThat(new PDFRenderer(pdf).renderImage(0).getRGB(80, 50)).isEqualTo(Color.RED.getRGB());
+		}
+	}
+
+	@Test
+	void aLargePictureIsReadAtALowerResolution() {
+		Pictures pictures = media -> Optional.ofNullable(FILES.get(media));
+		assertThat(pictures.decode("large").orElseThrow().getWidth()).isEqualTo(2000);
+		assertThat(pictures.decode("red").orElseThrow().getWidth()).isEqualTo(10);
+	}
+
+	@Test
+	void picturesThatCannotBeDrawnAreGrey() throws Exception {
+		for (var file : List.of("missing", "damaged", "webp")) {
+			assertThat(new Color(png(media("image", file)).getRGB(224, 144))).isEqualTo(Palette.MISSING);
+		}
+		assertThat(new String(render(Format.SVG, media("image", "missing")), StandardCharsets.UTF_8))
+			.doesNotContain("<image").contains("fill=\"#ececef\"");
+	}
+
+	@Test
+	void videosAreABoxWithAPlayButton() throws Exception {
+		var youtube = node("y", Map.of("shape", "video", "label", "", "youtube", "dQw4w9WgXcQ"));
+		for (var video : List.of(media("video", "movie"), youtube)) {
+			var image = png(video);
+			assertThat(new Color(image.getRGB(70, 70))).isEqualTo(Palette.MISSING);
+			assertThat(new Color(image.getRGB(222, 144))).isEqualTo(Palette.MUTED);
+		}
+	}
+
+	@Test
+	void svgKeepsPicturesAsTheyAre() throws Exception {
+		assertThat(new String(render(Format.SVG, media("image", "webp")), StandardCharsets.UTF_8))
+			.contains("href=\"data:image/webp;base64,UklGRiAgICBXRUJQ\"", "preserveAspectRatio=\"none\"");
 	}
 
 	@Test

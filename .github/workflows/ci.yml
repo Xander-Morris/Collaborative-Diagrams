@@ -102,3 +102,19 @@ jobs:
           name: e2e-traces
           path: frontend/test-results
           if-no-files-found: ignore
+
+  # The image that is deployed: it has to build, start, and serve both the app and the API.
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t diagrams .
+      - name: Start it with as much memory as the free server has
+        run: |
+          docker network create test
+          docker run -d --network test --name postgres -e POSTGRES_USER=diagrams -e POSTGRES_PASSWORD=diagrams postgres:18-alpine
+          timeout 30 bash -c 'until docker exec postgres pg_isready -h localhost; do sleep 1; done'
+          docker run -d --network test --name app --memory 512m -p 8080:8080 -e DATABASE_URL=jdbc:postgresql://postgres/diagrams diagrams
+          timeout 60 bash -c 'until curl -sf localhost:8080/actuator/health/liveness; do sleep 1; done' || { docker logs app; exit 1; }
+          curl -sf localhost:8080/boards | grep '<div id="root">'
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/api/me)" = 401

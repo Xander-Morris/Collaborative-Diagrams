@@ -57,6 +57,7 @@ function Board({ elements, editable }: { elements: BoardElement[]; editable: boo
       <output>{JSON.stringify(tool)}</output>
       <button>Elsewhere</button>
       <BoardCanvas
+        boardId="b1"
         document={document}
         editable={editable}
         tool={tool}

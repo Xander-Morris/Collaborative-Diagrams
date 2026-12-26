@@ -3,6 +3,7 @@ import type { Element } from '@/src/sync/protocol'
 import type { TextTools } from './textTools'
 
 type CanvasActions = {
+  boardId: string
   /** The element whose text is being typed, if any. */
   editing: string | null
   /** Whether selected shapes show resize handles. */

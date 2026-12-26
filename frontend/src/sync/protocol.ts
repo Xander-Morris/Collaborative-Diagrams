@@ -17,6 +17,8 @@ export type NodeShape =
   | 'parallelogram'
   | 'hexagon'
   | 'sticky'
+  | 'image'
+  | 'video'
 
 export type NodeElement = {
   id: string
@@ -30,6 +32,10 @@ export type NodeElement = {
   /** How the label looks, as `richText.ts` describes. Missing or empty when it is all plain. */
   format?: string
   color: string
+  /** The uploaded file that an image or video shows. */
+  media?: string
+  /** The id of a YouTube video, for a video that isn't an uploaded file. */
+  youtube?: string
   /** Fractional index. Higher strings draw in front. */
   z: string
 }

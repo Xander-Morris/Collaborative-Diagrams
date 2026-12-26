@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent } from 'react'
 import type { BoardDocument } from '@/src/sync/document'
 import type { Element, NodeElement } from '@/src/sync/protocol'
 import type { Point } from './geometry'
+import { hasValidMedia, imageSource, isMediaLink, youTubeVideo, type YouTubeVideo } from './media'
 import { isFormat } from './richText'
 import { isElsewhere } from './shortcuts'
 import { frontZ, inOrder, nextZ } from './stacking'
@@ -60,6 +61,11 @@ type Handlers = {
   cut: () => void
   paste: (elements: Element[]) => void
   pasteText: (text: string) => void
+  /** `source` is where a picture copied from a website came from. */
+  pasteFiles: (files: File[], source: string | null) => void
+  /** For the address of a picture or video. */
+  pasteLink: (url: string) => void
+  pasteYouTube: (video: YouTubeVideo) => void
 }
 
 /** Copy works for viewers too, since they can take shapes to a board of their own. */
@@ -79,9 +85,17 @@ export function useClipboard(editable: boolean, handlers: Handlers) {
   const onPaste = useEffectEvent((event: ClipboardEvent) => {
     if (!editable || isElsewhere(event)) return
     const elements = parse(event.clipboardData?.getData(FORMAT))
-    const text = event.clipboardData?.getData('text/plain')
+    const text = event.clipboardData?.getData('text/plain').trim() ?? ''
+    const files = [...(event.clipboardData?.files ?? [])]
+    // Spreadsheets and documents add a picture of the copied text, which isn't what people expect to paste. Some
+    // systems add the names of copied files as text.
+    const wantsFiles = files.length > 0 && (!text || files.some(({ name }) => text.includes(name)))
+    const video = youTubeVideo(text)
     if (elements) handlers.paste(elements)
-    else if (text?.trim()) handlers.pasteText(text)
+    else if (wantsFiles) handlers.pasteFiles(files, imageSource(event.clipboardData!.getData('text/html')))
+    else if (video) handlers.pasteYouTube(video)
+    else if (isMediaLink(text)) handlers.pasteLink(text)
+    else if (text) handlers.pasteText(text)
   })
 
   useEffect(() => {
@@ -102,6 +116,7 @@ function parse(json: string | undefined): Element[] | null {
     const drawable = (element: Element) =>
       typeof element.label === 'string' &&
       isFormatted(element) &&
+      hasValidMedia(element) &&
       (isNode(element) || (nodes.has(element.from) && nodes.has(element.to)))
     return nodes.size > 0 && elements.every(drawable) ? elements : null
   } catch {

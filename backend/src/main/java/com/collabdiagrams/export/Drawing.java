@@ -69,6 +69,10 @@ record Drawing(List<Mark> marks, Rectangle2D bounds) {
 		}
 	}
 
+	/** A file from the board, stretched over a box. */
+	record Picture(double x, double y, double w, double h, String media) implements Mark {
+	}
+
 	/** A line of text with the room it needs. */
 	private record TextLine(List<Run> runs, double width, double above, double below) {
 
@@ -150,6 +154,14 @@ record Drawing(List<Mark> marks, Rectangle2D bounds) {
 			var colors = Palette.of(node.get("color").stringValue());
 			var isText = box.shape().equals("text");
 			include(box.x(), box.y(), box.w(), box.h());
+			if (node.has("media") && box.shape().equals("image")) {
+				marks.add(new Picture(box.x(), box.y(), box.w(), box.h(), node.get("media").stringValue()));
+				return;
+			}
+			if (node.has("media") || node.has("youtube")) {
+				video(box);
+				return;
+			}
 			if (!isText) {
 				var outline = Shapes.outline(box.shape(), box.w(), box.h());
 				var isSticky = box.shape().equals("sticky");
@@ -176,6 +188,15 @@ record Drawing(List<Mark> marks, Rectangle2D bounds) {
 			// Text that doesn't fit spills out of its shape, and shouldn't be cut off.
 			include(isText ? x : x - width / 2, top, width, height);
 			text(lines, x, top + SHAPE_PADDING_Y, !isText, isText ? colors.text() : Palette.HEADING);
+		}
+
+		/** A video is a box with a play button, since drawing part of one would take a video decoder. */
+		private void video(Box box) {
+			marks.add(new Path(box.x(), box.y(), Shapes.outline("rectangle", box.w(), box.h()), Palette.MISSING, null,
+					false));
+			var size = Math.min(box.w(), box.h()) / 4;
+			marks.add(new Path(box.x() + (box.w() - size) / 2, box.y() + (box.h() - size) / 2,
+					new Outline().move(0, 0).line(size, size / 2).line(0, size).close(), Palette.MUTED, null, false));
 		}
 
 		/** Sticky notes look like paper. Stacked faint boxes stand in for a blur, which PDF doesn't have. */

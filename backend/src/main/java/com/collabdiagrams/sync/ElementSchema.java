@@ -12,6 +12,8 @@ import tools.jackson.databind.node.IntNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
+import static java.util.Map.entry;
+
 /** The properties each kind of element has. Nearly all are required, so stored elements are complete. */
 final class ElementSchema {
 
@@ -42,18 +44,22 @@ final class ElementSchema {
 				.stream(value.stringValue().split(" ", -1))
 				.allMatch(token -> FORMAT_TOKEN.matcher(token).matches()));
 
-	/** Elements made before these properties existed don't have them. */
-	private static final Set<String> OPTIONAL = Set.of("format");
+	/** Elements made before "format" existed don't have it, and only pictures and videos have "media" or "youtube". */
+	private static final Set<String> OPTIONAL = Set.of("format", "media", "youtube");
 
 	private static final Map<String, Map<String, Predicate<JsonNode>>> KINDS = Map.of(
-			"node", Map.of(
-					"shape", oneOf("service", "database", "queue", "cache", "client", "external", "group", "text",
+			"node", Map.ofEntries(
+					entry("shape", oneOf("service", "database", "queue", "cache", "client", "external", "group", "text",
 							"rectangle", "ellipse", "diamond", "rounded", "triangle", "parallelogram", "hexagon",
-							"sticky"),
-					"x", POSITION, "y", POSITION, "w", SIZE, "h", SIZE,
-					"label", LABEL, "format", FORMAT,
-					"color", matching("[a-z]{1,20}"),
-					"z", Z),
+							"sticky", "image", "video")),
+					entry("x", POSITION), entry("y", POSITION), entry("w", SIZE), entry("h", SIZE),
+					entry("label", LABEL), entry("format", FORMAT),
+					entry("color", matching("[a-z]{1,20}")),
+					// A file from MediaStore. One the board doesn't have just can't be seen.
+					entry("media", matching("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")),
+					// The id of a video there, for a video that isn't a file.
+					entry("youtube", matching("[A-Za-z0-9_-]{11}")),
+					entry("z", Z)),
 			"connector", Map.of(
 					"from", ID, "to", ID,
 					"label", LABEL,

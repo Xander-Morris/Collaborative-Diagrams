@@ -160,7 +160,7 @@ class DrawingTest {
 
 	@Test
 	void coloursAreTheLightOnesInTheStylesheets() throws Exception {
-		var css = Files.readString(Path.of("../frontend/src/canvas/canvas.css"));
+		var css = Files.readString(Path.of("../frontend/src/components/canvas/canvas.css"));
 		var colors = Pattern.compile("data-color='([a-z]+)'").matcher(css).results().map(found -> found.group(1)).toList();
 		assertThat(colors).hasSize(8);
 		for (var color : colors) {
@@ -174,6 +174,7 @@ class DrawingTest {
 				light(index, "--heading: (#\\w+)"), null);
 		assertThat(Palette.of("slate")).isEqualTo(plain);
 		assertThat(Palette.of("unheard")).isEqualTo(plain);
+		assertThat(Palette.MISSING).isEqualTo(light(index, "--secondary: (#\\w+)"));
 		assertThat(List.of(Palette.MUTED, Palette.HEADING)).containsExactly(plain.line(), plain.text());
 	}
 

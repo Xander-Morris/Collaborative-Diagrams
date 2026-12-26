@@ -54,23 +54,23 @@ class Renderer {
 		this.typeface = typeface;
 	}
 
-	byte[] render(Drawing drawing, Format format) throws IOException, XMLStreamException {
+	byte[] render(Drawing drawing, Format format, Pictures pictures) throws IOException, XMLStreamException {
 		var file = new LimitedOutput();
 		FileWriter writer = switch (format) {
 			case PNG -> this::png;
 			case SVG -> this::svg;
 			case PDF -> this::pdf;
 		};
-		writer.write(drawing, file);
+		writer.write(drawing, pictures, file);
 		return file.toByteArray();
 	}
 
 	private interface FileWriter {
 
-		void write(Drawing drawing, OutputStream file) throws IOException, XMLStreamException;
+		void write(Drawing drawing, Pictures pictures, OutputStream file) throws IOException, XMLStreamException;
 	}
 
-	private void png(Drawing drawing, OutputStream file) throws IOException {
+	private void png(Drawing drawing, Pictures pictures, OutputStream file) throws IOException {
 		var width = drawing.bounds().getWidth();
 		var height = drawing.bounds().getHeight();
 		// A board can have two shapes a million pixels apart, so there is no size that suits them all.
@@ -83,18 +83,19 @@ class Renderer {
 		graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 		graphics.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
 		graphics.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+		graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
 		// Rounding the size down can leave part of a pixel at the edge.
 		graphics.setColor(Palette.PAGE);
 		graphics.fillRect(0, 0, image.getWidth(), image.getHeight());
 		graphics.scale(scale, scale);
-		Painter.paint(drawing, typeface, graphics);
+		Painter.paint(drawing, typeface, pictures, graphics);
 		graphics.dispose();
 		try (var output = new MemoryCacheImageOutputStream(file)) {
 			ImageIO.write(image, "png", output);
 		}
 	}
 
-	private void pdf(Drawing drawing, OutputStream file) throws IOException {
+	private void pdf(Drawing drawing, Pictures pictures, OutputStream file) throws IOException {
 		var width = drawing.bounds().getWidth();
 		var height = drawing.bounds().getHeight();
 		var scale = Math.min(PDF_SCALE, PDF_MAX_SIDE / Math.max(width, height));
@@ -110,7 +111,7 @@ class Renderer {
 			var graphics = new PdfBoxGraphics2D(document, page.getMediaBox());
 			graphics.setFontTextDrawer(fonts);
 			graphics.scale(scale, scale);
-			Painter.paint(drawing, typeface, graphics);
+			Painter.paint(drawing, typeface, pictures, graphics);
 			graphics.dispose();
 			try (var content = new PDPageContentStream(document, page)) {
 				content.drawForm(graphics.getXFormObject());
@@ -119,7 +120,8 @@ class Renderer {
 		}
 	}
 
-	private void svg(Drawing drawing, OutputStream file) throws IOException, XMLStreamException {
+	private void svg(Drawing drawing, Pictures pictures, OutputStream file)
+			throws IOException, XMLStreamException {
 		var bounds = drawing.bounds();
 		var xml = XMLOutputFactory.newDefaultFactory().createXMLStreamWriter(file, "UTF-8");
 		xml.writeStartElement("svg");
@@ -148,6 +150,7 @@ class Renderer {
 			switch (mark) {
 				case Drawing.Path path -> path(xml, path);
 				case Drawing.Text text -> text(xml, text);
+				case Drawing.Picture picture -> picture(xml, picture, pictures);
 			}
 		}
 		xml.writeEndElement();
@@ -178,6 +181,24 @@ class Renderer {
 		if (path.dashed()) {
 			xml.writeAttribute("stroke-dasharray", Painter.DASH + " " + Painter.GAP);
 		}
+	}
+
+	/** Holds the file as it is, so a GIF still moves. */
+	private static void picture(XMLStreamWriter xml, Drawing.Picture picture, Pictures pictures)
+			throws XMLStreamException {
+		var file = pictures.file(picture.media());
+		xml.writeEmptyElement(file.isPresent() ? "image" : "rect");
+		xml.writeAttribute("x", number(picture.x()));
+		xml.writeAttribute("y", number(picture.y()));
+		xml.writeAttribute("width", number(picture.w()));
+		xml.writeAttribute("height", number(picture.h()));
+		if (file.isEmpty()) {
+			color(xml, "fill", Palette.MISSING);
+			return;
+		}
+		xml.writeAttribute("preserveAspectRatio", "none");
+		xml.writeAttribute("href", "data:" + file.get().type() + ";base64,"
+				+ Base64.getEncoder().encodeToString(file.get().bytes()));
 	}
 
 	private static void text(XMLStreamWriter xml, Drawing.Text text) throws XMLStreamException {

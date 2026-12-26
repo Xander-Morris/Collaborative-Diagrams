@@ -52,7 +52,10 @@ export const MENU_SHAPES = [
 
 export type PlaceableShape = (typeof MENU_SHAPES)[number] | 'text' | 'sticky'
 
-const SHAPES: Record<PlaceableShape, ShapeInfo> = {
+const SHAPES: Record<PlaceableShape | 'image' | 'video', ShapeInfo> = {
+  // Their size comes from the file.
+  image: { name: 'Image', w: 0, h: 0, corners: BOX },
+  video: { name: 'Video', w: 0, h: 0, corners: BOX },
   text: { name: 'Text box', w: 200, h: 40, corners: BOX },
   sticky: { name: 'Sticky note', w: 160, h: 160, color: 'yellow', corners: BOX },
   rectangle: { name: 'Rectangle', w: 160, h: 80, corners: BOX },
@@ -125,7 +128,7 @@ const SHAPES: Record<PlaceableShape, ShapeInfo> = {
 
 /** Boards can hold shapes the menu no longer offers, such as "service". Those draw as rounded rectangles. */
 export function shapeInfo(shape: NodeShape): ShapeInfo {
-  return shape in SHAPES ? SHAPES[shape as PlaceableShape] : { ...ROUNDED, name: 'Shape' }
+  return shape in SHAPES ? SHAPES[shape as keyof typeof SHAPES] : { ...ROUNDED, name: 'Shape' }
 }
 
 export function shapePath(shape: NodeShape, w: number, h: number): string {

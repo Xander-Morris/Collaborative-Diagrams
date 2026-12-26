@@ -29,11 +29,12 @@ class SecurityConfig {
 	SecurityFilterChain apiSecurity(HttpSecurity http, SecurityContextRepository contexts) throws Exception {
 		return http
 			.authorizeHttpRequests(requests -> requests
-				.requestMatchers("/actuator/health/**", "/api/auth/signup", "/api/auth/verify",
-						"/api/auth/login", "/api/auth/reset", "/api/auth/reset/verify", "/error",
-						// Connections authenticate with a ticket in their first message.
-						"/ws").permitAll()
-				.anyRequest().authenticated())
+				.requestMatchers("/api/auth/signup", "/api/auth/verify", "/api/auth/login", "/api/auth/reset",
+						"/api/auth/reset/verify").permitAll()
+				.requestMatchers("/api/**").authenticated()
+				// The frontend's own files, health checks, and /ws, where connections authenticate with a ticket in
+				// their first message.
+				.anyRequest().permitAll())
 			.securityContext(context -> context.securityContextRepository(contexts))
 			// Readable XSRF-TOKEN cookie, echoed by the client in the X-XSRF-TOKEN header.
 			.csrf(csrf -> csrf.spa())

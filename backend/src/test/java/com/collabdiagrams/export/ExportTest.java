@@ -2,6 +2,8 @@ package com.collabdiagrams.export;
 
 import java.io.ByteArrayInputStream;
 import java.time.Duration;
+import java.util.Base64;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +18,7 @@ import javax.imageio.ImageIO;
 
 import com.collabdiagrams.IntegrationTest;
 import com.collabdiagrams.TestClient;
+import com.collabdiagrams.media.MediaStore;
 import com.collabdiagrams.sync.BoardReader;
 import com.collabdiagrams.sync.Elements;
 import com.collabdiagrams.sync.SyncClient;
@@ -47,6 +50,9 @@ class ExportTest extends IntegrationTest {
 
 	@Autowired
 	private Renderer renderer;
+
+	@Autowired
+	private MediaStore media;
 
 	private TestClient ada;
 
@@ -123,6 +129,21 @@ class ExportTest extends IntegrationTest {
 		var pdf = ada.download(export(ada, "pdf") + "/file");
 		assertThat(pdf.headers().firstValue("Content-Type")).contains("application/pdf");
 		assertThat(new String(pdf.body(), 0, 5)).isEqualTo("%PDF-");
+	}
+
+	@Test
+	void picturesOnTheBoardAreInTheFile() {
+		var picture = Base64.getDecoder().decode("R0lGODlhAQABAIAAAP8AAP///yH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==");
+		var id = ada.upload("/api/boards/" + board + "/media", picture).text("id");
+		var element = new HashMap<>(Elements.node("a"));
+		element.putAll(Map.of("shape", "image", "label", "", "media", id));
+		var client = SyncClient.join(port, ada, board.toString(), null);
+		client.next("welcome");
+		client.submit(List.of(Elements.create(element)));
+		client.next("committed");
+		client.drop();
+		var svg = ada.download(export(ada, "svg") + "/file");
+		assertThat(new String(svg.body())).contains("data:image/gif;base64," + Base64.getEncoder().encodeToString(picture));
 	}
 
 	@Test
@@ -264,7 +285,7 @@ class ExportTest extends IntegrationTest {
 			awaitStubbornly(stopped);
 			return List.of();
 		});
-		var worker = new ExportWorker(exports, slow, typeface, renderer);
+		var worker = new ExportWorker(exports, slow, typeface, renderer, media);
 		reading.await();
 		assertThat(status(id)).isEqualTo("running");
 		worker.destroy();
@@ -296,7 +317,7 @@ class ExportTest extends IntegrationTest {
 		}).when(queue).retry(job);
 		var large = mock(BoardReader.class);
 		when(large.elementsAt(board, 1)).thenThrow(new OutOfMemoryError("Too many shapes"));
-		var worker = new ExportWorker(queue, large, typeface, renderer);
+		var worker = new ExportWorker(queue, large, typeface, renderer, media);
 		until(() -> {
 			worker.wake();
 			return retried.getCount() == 0;

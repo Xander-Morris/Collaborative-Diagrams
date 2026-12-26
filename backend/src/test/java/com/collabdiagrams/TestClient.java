@@ -166,9 +166,12 @@ public class TestClient {
 
 	/** Gets something that isn't JSON. */
 	public HttpResponse<byte[]> download(String path) {
+		return receive(HttpRequest.newBuilder(URI.create(baseUrl + path)).build());
+	}
+
+	private HttpResponse<byte[]> receive(HttpRequest request) {
 		try {
-			return http.send(HttpRequest.newBuilder(URI.create(baseUrl + path)).build(),
-					HttpResponse.BodyHandlers.ofByteArray());
+			return http.send(request, HttpResponse.BodyHandlers.ofByteArray());
 		}
 		catch (IOException ex) {
 			throw new UncheckedIOException(ex);
@@ -176,6 +179,21 @@ public class TestClient {
 		catch (InterruptedException ex) {
 			throw new IllegalStateException(ex);
 		}
+	}
+
+	/** Asks for part of a file, as browsers do for videos. */
+	public HttpResponse<byte[]> download(String path, String range) {
+		return receive(HttpRequest.newBuilder(URI.create(baseUrl + path)).header("Range", range).build());
+	}
+
+	/** Sends a file as it is. */
+	public Response upload(String path, byte[] file) {
+		var response = receive(HttpRequest.newBuilder(URI.create(baseUrl + path))
+			.header("X-XSRF-TOKEN", cookie("XSRF-TOKEN"))
+			.header("Content-Type", "application/octet-stream")
+			.POST(HttpRequest.BodyPublishers.ofByteArray(file))
+			.build());
+		return new Response(response.statusCode(), JSON.readTree(response.body()), response.headers());
 	}
 
 	private Response send(String method, String path, Object body) {

@@ -28,6 +28,11 @@
   pointer-events: none !important;
 }
 
+/* A drag that crosses a YouTube player would stop there, because the player keeps the pointer to itself. */
+.react-flow:active iframe {
+  pointer-events: none;
+}
+
 /* `COLORS` in colors.ts names these. A colour this version doesn't know looks plain. */
 .shape-color {
   --shape-fill: var(--card);

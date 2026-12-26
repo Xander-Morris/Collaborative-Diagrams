@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type DragEvent,
+  type MouseEvent
+} from 'react'
 import { flushSync } from 'react-dom'
 import {
   Background,
@@ -18,6 +27,8 @@ import type { SubmitOptions } from '@/src/sync/engine'
 import type { Change, ConnectorElement, Element, NodeElement } from '@/src/sync/protocol'
 import { CanvasContext } from '../../canvas/CanvasContext'
 import { centerOfAll, copiesOf, textBoxFor, useClipboard, withConnectors } from '../../canvas/clipboard'
+import { MediaNote } from './MediaNote'
+import { imageSource, showsMedia, useMediaPaste, type PlacedFile, type YouTubeVideo } from '../../canvas/media'
 import { Cursors } from './Cursors'
 import { ConnectorEdge, DraftConnector, type ConnectorEdgeType } from './Connector'
 import { ShapeNode, type ShapeNodeType } from './ShapeNode'
@@ -37,6 +48,7 @@ const nodeTypes = { shape: ShapeNode }
 const edgeTypes = { connector: ConnectorEdge }
 
 type Props = {
+  boardId: string
   document: BoardDocument
   editable: boolean
   tool: Tool
@@ -97,6 +109,10 @@ function without<T>(map: ReadonlyMap<string, T>, key: string): ReadonlyMap<strin
   return next
 }
 
+/** The files that some elements show. */
+const mediaIn = (elements: Iterable<Element>) =>
+  new Set([...elements].flatMap((element) => (element.kind === 'node' && element.media) || []))
+
 export function BoardCanvas(props: Props) {
   return (
     <ReactFlowProvider>
@@ -105,7 +121,7 @@ export function BoardCanvas(props: Props) {
   )
 }
 
-function Canvas({ document, editable, tool, setTool, drag, onDragEnd, submit, presence, reporter }: Props) {
+function Canvas({ boardId, document, editable, tool, setTool, drag, onDragEnd, submit, presence, reporter }: Props) {
   const flow = useReactFlow()
   const canvas = useRef<HTMLDivElement>(null)
   // These belong to this viewer, so they stay out of the shared document.
@@ -312,21 +328,52 @@ function Canvas({ document, editable, tool, setTool, drag, onDragEnd, submit, pr
     return flow.screenToFlowPosition({ x: x + width / 2, y: y + height / 2 })
   }
 
+  const pasteText = (text: string, { x, y }: Point) => {
+    const box = textBoxFor(text)
+    const place = { id: crypto.randomUUID(), x: x - box.w / 2, y: y - box.h / 2, z: frontZ(document) }
+    add([{ kind: 'node', shape: 'text', color: 'slate', ...box, ...place }])
+  }
+
+  const latest = useRef(document)
+  useEffect(() => {
+    latest.current = document
+  }, [document])
+
+  const placeMedia = (shown: PlacedFile | YouTubeVideo, { x, y }: Point) => {
+    // Others may have changed the board while a file uploaded.
+    const place = { id: crypto.randomUUID(), x: x - shown.w / 2, y: y - shown.h / 2, z: frontZ(latest.current) }
+    add([{ kind: 'node', label: '', color: 'slate', ...shown, ...place }])
+  }
+  const media = useMediaPaste(boardId, placeMedia)
+
   useClipboard(editable, {
     copy: () => withConnectors(document, selected),
     cut: removeChosen,
     paste: (elements) => {
       const from = centerOfAll(elements)
       const to = pastePoint()
-      add(copiesOf(elements, { x: to.x - from.x, y: to.y - from.y }, document))
+      const addCopies = () => add(copiesOf(elements, { x: to.x - from.x, y: to.y - from.y }, latest.current))
+      const here = mediaIn(document.values())
+      const files = [...mediaIn(elements)].filter((id) => !here.has(id))
+      if (files.length > 0) media.share(files, addCopies)
+      else addCopies()
     },
-    pasteText: (text) => {
-      const box = textBoxFor(text)
-      const { x, y } = pastePoint()
-      const place = { id: crypto.randomUUID(), x: x - box.w / 2, y: y - box.h / 2, z: frontZ(document) }
-      add([{ kind: 'node', shape: 'text', color: 'slate', ...box, ...place }])
+    pasteText: (text) => pasteText(text, pastePoint()),
+    pasteFiles: (files, source) => media.addFiles(files, pastePoint(), source),
+    pasteYouTube: (video) => placeMedia(video, pastePoint()),
+    pasteLink: (url) => {
+      const point = pastePoint()
+      media.addLink(url, point, () => pasteText(url, point))
     }
   })
+
+  const canDrop = (event: DragEvent) => editable && event.dataTransfer.types.includes('Files')
+  const dropFiles = (event: DragEvent) => {
+    if (!canDrop(event)) return
+    event.preventDefault() // Otherwise the browser leaves the board to open the file.
+    const point = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
+    media.addFiles([...event.dataTransfer.files], point, imageSource(event.dataTransfer.getData('text/html')))
+  }
 
   const createAtClick = (shape: PlaceableShape, event: MouseEvent) => {
     const { w, h } = shapeInfo(shape)
@@ -380,6 +427,7 @@ function Canvas({ document, editable, tool, setTool, drag, onDragEnd, submit, pr
 
   const actions = useMemo(
     () => ({
+      boardId,
       editing,
       resizable: editable && selecting,
       setTyping,
@@ -404,12 +452,14 @@ function Canvas({ document, editable, tool, setTool, drag, onDragEnd, submit, pr
       resize: (id: string, { x, y, width, height }: { x: number; y: number; width: number; height: number }) =>
         submit([{ type: 'update', id, props: { x, y, w: width, h: height } }])
     }),
-    [editing, editable, selecting, submit]
+    [boardId, editing, editable, selecting, submit]
   )
 
   const edit = useCallback(
     (id: string) => {
-      if (editable && selecting) setEditing(id)
+      const element = latest.current.get(id)
+      const isMedia = element?.kind === 'node' && showsMedia(element)
+      if (editable && selecting && !isMedia) setEditing(id)
     },
     [editable, selecting]
   )
@@ -443,6 +493,8 @@ function Canvas({ document, editable, tool, setTool, drag, onDragEnd, submit, pr
         onDelete={onDelete}
         onPaneClick={(event) => tool.type === 'place' && createAtClick(tool.shape, event)}
         onDoubleClick={onDoubleClick}
+        onDragOver={(event) => canDrop(event) && event.preventDefault()}
+        onDrop={dropFiles}
         onPointerMove={(event) => {
           pointer.current = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
           reporter.cursor(pointer.current)
@@ -490,6 +542,7 @@ function Canvas({ document, editable, tool, setTool, drag, onDragEnd, submit, pr
             <TextBar {...typing} />
           </Beside>
         )}
+        <MediaNote {...media} />
         {editable && drag && <ToolGhost {...drag} onEnd={drop} />}
       </ReactFlow>
     </CanvasContext>

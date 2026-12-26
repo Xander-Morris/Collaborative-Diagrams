@@ -14,11 +14,13 @@ function csrfToken(): string | undefined {
     ?.slice('XSRF-TOKEN='.length)
 }
 
+/** A file is sent as it is, and anything else as JSON. */
 type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal }
 
 export async function api<T>(path: string, { method = 'GET', body, signal }: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = {}
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const isFile = body instanceof Blob
+  if (body !== undefined && !isFile) headers['Content-Type'] = 'application/json'
   const token = method === 'GET' ? undefined : csrfToken()
   if (token) headers['X-XSRF-TOKEN'] = decodeURIComponent(token)
 
@@ -26,7 +28,7 @@ export async function api<T>(path: string, { method = 'GET', body, signal }: Req
     method,
     headers,
     signal,
-    body: body === undefined ? undefined : JSON.stringify(body)
+    body: body === undefined || isFile ? body : JSON.stringify(body)
   })
   if (!response.ok) {
     // Errors are RFC 9457 problem documents, except when a proxy answers for the server.

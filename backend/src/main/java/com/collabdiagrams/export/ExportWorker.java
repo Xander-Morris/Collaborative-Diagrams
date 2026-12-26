@@ -1,9 +1,11 @@
 package com.collabdiagrams.export;
 
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.Semaphore;
 
 import com.collabdiagrams.export.Exports.Job;
+import com.collabdiagrams.media.MediaStore;
 import com.collabdiagrams.sync.BoardReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,17 +32,20 @@ class ExportWorker implements DisposableBean {
 
 	private final Renderer renderer;
 
+	private final MediaStore media;
+
 	private volatile Job current;
 
 	private volatile boolean stopped;
 
 	private final Thread thread;
 
-	ExportWorker(Exports exports, BoardReader boards, Typeface typeface, Renderer renderer) {
+	ExportWorker(Exports exports, BoardReader boards, Typeface typeface, Renderer renderer, MediaStore media) {
 		this.exports = exports;
 		this.boards = boards;
 		this.typeface = typeface;
 		this.renderer = renderer;
+		this.media = media;
 		// Drawing is pure computation. On a virtual thread it would hold up the threads that serve requests.
 		this.thread = Thread.ofPlatform()
 			.name("export-worker")
@@ -84,7 +89,8 @@ class ExportWorker implements DisposableBean {
 	private void export(Job job) {
 		try {
 			var drawing = Drawing.of(boards.elementsAt(job.boardId(), job.seq()), typeface);
-			exports.finish(job, renderer.render(drawing, job.format()));
+			exports.finish(job, renderer.render(drawing, job.format(),
+					id -> media.file(UUID.fromString(id), job.boardId())));
 		}
 		catch (ExportFailed ex) {
 			exports.fail(job, ex.getMessage());

@@ -3,8 +3,10 @@ import { Handle, NodeResizer, Position, type Node, type NodeProps } from '@xyflo
 import { cn } from '@/src/lib/utils'
 import type { NodeElement } from '@/src/sync/protocol'
 import { useCanvas } from '../../canvas/CanvasContext'
+import { MediaView } from './MediaView'
 import { FormattedText } from './FormattedText'
 import { RichEditor } from './RichEditor'
+import { showsMedia } from '../../canvas/media'
 import { shapePath } from '../../canvas/shapes'
 
 export type ShapeNodeType = Node<{ element: NodeElement }, 'shape'>
@@ -19,6 +21,7 @@ export const ShapeNode = memo(function ShapeNode({
 }: NodeProps<ShapeNodeType>) {
   const { editing, resizable, finishEditing, setTyping, resize } = useCanvas()
   const isText = element.shape === 'text'
+  const isMedia = showsMedia(element)
   const isSticky = element.shape === 'sticky'
   // The editor and the label share these, so text doesn't jump when typing starts.
   const text = cn(
@@ -37,7 +40,7 @@ export const ShapeNode = memo(function ShapeNode({
         isText && selected && 'rounded-sm outline outline-brand'
       )}
     >
-      {!isText && (
+      {!isText && !isMedia && (
         <svg className="absolute inset-0 size-full overflow-visible" aria-hidden>
           <path
             d={shapePath(element.shape, width, height)}
@@ -51,7 +54,9 @@ export const ShapeNode = memo(function ShapeNode({
           />
         </svg>
       )}
-      {editing === id ? (
+      {isMedia ? (
+        <MediaView element={element} selected={selected} />
+      ) : editing === id ? (
         <RichEditor
           label={element.label}
           format={element.format}
@@ -68,6 +73,7 @@ export const ShapeNode = memo(function ShapeNode({
           color="var(--brand)"
           minWidth={30}
           minHeight={30}
+          keepAspectRatio={isMedia}
           maxWidth={20_000}
           maxHeight={20_000}
           onResizeEnd={(_event, frame) => resize(id, frame)}
