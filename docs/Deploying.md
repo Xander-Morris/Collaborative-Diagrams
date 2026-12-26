@@ -26,8 +26,8 @@ The server creates its tables when it first starts.
 Both need to know the app's address. Render's is `https://NAME.onrender.com`, where `NAME` is the `name` in
 `render.yaml`, unless someone else has it. If you use another address, replace it everywhere below.
 
-**Google**: in the [Google Cloud console](https://console.cloud.google.com), make a project and open **Google Auth
-Platform**.
+**Google**: in the [Google Cloud console](https://console.cloud.google.com), make a project, then open
+[Google Auth Platform](https://console.cloud.google.com/auth/overview) and choose **Get started**.
 
 1. Fill in the app's name and your email. Choose **External** as the audience.
 2. Under **Clients**, create a client of the type **Web application**.
@@ -48,6 +48,14 @@ Platform**.
 | `GOOGLE_CLIENT_SECRET` | From Google. Keep it secret |
 | `GITHUB_CLIENT_ID`     | From GitHub                 |
 | `GITHUB_CLIENT_SECRET` | From GitHub. Keep it secret |
+
+These go into Render, not into a file in the repository:
+
+- **First deploy:** Render asks for them in step 3.
+- **Already deployed:** open the service in Render's dashboard, choose **Environment**, add the four settings and save
+  with a deploy. Render doesn't ask for settings added to `render.yaml` later.
+
+To log in on your own computer, put them in `.env` instead. See [RunningInstructions.md](RunningInstructions.md#logging-in).
 
 If a button leads to an error about the redirect address, the one given there isn't exactly the one the app uses.
 
