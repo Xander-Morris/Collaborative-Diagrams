@@ -86,6 +86,8 @@ jobs:
       - run: ./mvnw -B -q package -DskipTests
         working-directory: backend
       - name: Start the backend
+        env:
+          SPRING_PROFILES_ACTIVE: fake-login
         run: |
           java -jar target/backend-0.0.1-SNAPSHOT.jar > backend.log 2>&1 &
           timeout 60 bash -c 'until curl -sf localhost:8080/actuator/health/liveness; do sleep 1; done' || { cat backend.log; exit 1; }

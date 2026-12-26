@@ -108,7 +108,7 @@ final class Room implements OperationCommitter.Replica {
 			return;
 		}
 		if (loggedOut(subscriber)) {
-			// The ticket is from before the password was reset.
+			// The ticket is from an earlier login that has ended.
 			subscriber.close(Subscriber.ACCESS_CHANGED);
 			return;
 		}

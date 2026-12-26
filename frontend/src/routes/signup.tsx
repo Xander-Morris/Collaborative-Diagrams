@@ -1,10 +1,10 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { meQuery } from '@/src/api/auth'
-import { AuthForm } from '@/src/components/AuthForm'
-import { redirectSearch } from '@/src/lib/redirect'
+import { SignIn } from '@/src/components/SignIn'
+import { signInSearch } from '@/src/lib/redirect'
 
 export const Route = createFileRoute('/signup')({
-  validateSearch: redirectSearch,
+  validateSearch: signInSearch,
   beforeLoad: async ({ context: { queryClient }, search }) => {
     const me = await queryClient.ensureQueryData(meQuery)
     if (me) throw redirect({ href: search.redirect ?? '/boards' })
@@ -13,5 +13,6 @@ export const Route = createFileRoute('/signup')({
 })
 
 function SignUp() {
-  return <AuthForm mode="signup" redirect={Route.useSearch().redirect} />
+  const { redirect, error } = Route.useSearch()
+  return <SignIn mode="signup" redirect={redirect} error={error} />
 }

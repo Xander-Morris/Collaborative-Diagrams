@@ -27,8 +27,9 @@ docker compose up -d             # database on port 5544, or: scripts/dev-db.sh
 cd frontend && npm install && npm run dev
 ```
 
-Open http://localhost:5173. Signing up asks for an emailed code, which is printed in the backend's log unless `MAIL_HOST`
-is set. See [docs/RunningInstructions.md](docs/RunningInstructions.md#sign-up-codes) for sending real email.
+Open http://localhost:5173. People log in with Google or GitHub, which needs keys from them. To do without, start the
+backend with `SPRING_PROFILES_ACTIVE=fake-login` and run `node scripts/fake-login.mjs`, which pretends to be both. See
+[docs/RunningInstructions.md](docs/RunningInstructions.md#logging-in).
 
 `JAVA_HOME` must point at JDK 25 if another version is your default.
 
@@ -40,7 +41,7 @@ If port 8080 is taken, start the backend with `PORT=8081` and the frontend (or `
 ```bash
 (cd backend && ./mvnw verify)             # starts Postgres through Docker
 (cd frontend && npm run test:coverage)
-(cd frontend && npm run e2e)              # needs the backend running
+(cd frontend && npm run e2e)              # needs the backend running with the fake-login profile
 ```
 
 The first two fail below 100% coverage, and so does CI. `./mvnw test` and `npm test` skip that check.

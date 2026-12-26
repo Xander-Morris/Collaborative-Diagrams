@@ -39,8 +39,8 @@ class AccountDeletionTest extends IntegrationTest {
 		lin.post("/api/boards/" + linsBoard + "/members", Map.of("email", ada.email(), "role", "editor"));
 	}
 
-	private static int deleteAccount(TestClient person, String password) {
-		return person.post("/api/me/delete", Map.of("password", password)).status();
+	private static int deleteAccount(TestClient person) {
+		return person.post("/api/me/delete", null).status();
 	}
 
 	private SyncClient open(TestClient person, String board) {
@@ -58,7 +58,7 @@ class AccountDeletionTest extends IntegrationTest {
 		// Even a link that lets anyone edit doesn't keep a deleted account connected.
 		lin.patch("/api/boards/" + linsBoard, Map.of("linkAccess", "editor"));
 
-		assertThat(deleteAccount(ada, "correct horse")).isEqualTo(204);
+		assertThat(deleteAccount(ada)).isEqualTo(204);
 
 		assertThat(watching.closeCode()).isEqualTo(Subscriber.NOT_FOUND.getCode());
 		assertThat(drawing.closeCode()).isEqualTo(Subscriber.ACCESS_CHANGED.getCode());
@@ -73,37 +73,30 @@ class AccountDeletionTest extends IntegrationTest {
 	@Test
 	void everyLoginEndsAndTheEmailIsForgotten() {
 		var elsewhere = elsewhere(ada, port);
-		ada.startReset(ada.email());
-		assertThat(deleteAccount(ada, "correct horse")).isEqualTo(204);
+		assertThat(deleteAccount(ada)).isEqualTo(204);
 
 		assertThat(ada.get("/api/me").status()).isEqualTo(401);
 		assertThat(elsewhere.get("/api/me").status()).isEqualTo(401);
-		assertThat(elsewhere(ada, port).get("/api/me").status()).isEqualTo(401);
-		assertThat(jdbc.sql("""
-				SELECT (SELECT count(*) FROM app_user WHERE email = :email)
-				     + (SELECT count(*) FROM password_reset WHERE email = :email)
-				""").param("email", ada.email()).query(Long.class).single()).isZero();
+		assertThat(jdbc.sql("SELECT count(*) FROM app_user WHERE email = :email OR google_id = :email")
+			.param("email", ada.email())
+			.query(Long.class)
+			.single()).isZero();
 
 		ada.signUp("Ada again");
 		assertThat(ada.get("/api/boards").body().get("items").size()).isZero();
 	}
 
 	@Test
-	void itTakesThePasswordWhichCannotBeGuessedWithoutLimit() {
-		for (int guess = 0; guess < 10; guess++) {
-			assertThat(deleteAccount(ada, "wrong password")).isEqualTo(403);
-		}
-		assertThat(deleteAccount(ada, "correct horse")).isEqualTo(429);
-		assertThat(ada.get("/api/boards/" + adasBoard).status()).isEqualTo(200);
-		assertThat(deleteAccount(anonymous(), "correct horse")).isEqualTo(403); // No CSRF token.
+	void otherSitesCannotDeleteAnAccount() {
+		assertThat(deleteAccount(anonymous())).as("without a CSRF token").isEqualTo(403);
 	}
 
 	@Test
 	void anAccountCannotBeDeletedTwice() {
-		jdbc.sql("UPDATE app_user SET email = NULL, password_hash = NULL WHERE id = :id")
+		jdbc.sql("UPDATE app_user SET email = NULL WHERE id = :id")
 			.param("id", UUID.fromString(ada.userId()))
 			.update();
-		assertThat(deleteAccount(ada, "correct horse")).isEqualTo(401);
+		assertThat(deleteAccount(ada)).isEqualTo(401);
 		assertThat(List.of(ada.get("/api/me").status(), lin.get("/api/me").status())).containsExactly(401, 200);
 	}
 }

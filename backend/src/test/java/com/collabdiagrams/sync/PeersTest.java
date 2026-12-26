@@ -85,12 +85,13 @@ class PeersTest extends IntegrationTest {
 		if (second == null) {
 			var settings = List
 				.of("spring.datasource.url", "spring.datasource.username", "spring.datasource.password",
-						"spring.mail.host", "app.snapshot-interval", "app.peer-interval", "app.mail.folder")
+						"app.snapshot-interval", "app.peer-interval", "FAKE_LOGIN_URL")
 				.stream()
 				.map(name -> "--" + name + "=" + environment.getProperty(name));
 			var args = new ArrayList<>(settings.toList());
 			args.add("--server.port=0");
-			second = new SpringApplicationBuilder(Application.class).run(args.toArray(String[]::new));
+			second = new SpringApplicationBuilder(Application.class).profiles("fake-login")
+				.run(args.toArray(String[]::new));
 		}
 		secondPort = second.getEnvironment().getRequiredProperty("local.server.port", Integer.class);
 		adasAccount = account("Ada");
@@ -184,15 +185,15 @@ class PeersTest extends IntegrationTest {
 		awaitPeople(ada);
 	}
 
-	/** Whoever made the reset necessary may have the board open, or a ticket they haven't used yet. */
+	/** Whoever made the account may not be its owner, and may have the board open or a ticket they haven't used. */
 	@Test
-	void resettingAPasswordDisconnectsThatPersonFromEveryServer() {
+	void linkingAnAccountDisconnectsEarlierLoginsFromEveryServer() {
 		var here = SyncClient.join(port, linsAccount, board, null);
 		here.next("welcome");
 		var intruder = elsewhere(linsAccount, secondPort);
 		var unused = intruder.post("/api/boards/" + board + "/ticket", null).text("ticket");
 
-		linsAccount.resetPassword();
+		linsAccount.linkGitHub();
 		assertThat(lin.closeCode()).isEqualTo(Subscriber.ACCESS_CHANGED.getCode());
 		assertThat(here.closeCode()).isEqualTo(Subscriber.ACCESS_CHANGED.getCode());
 		assertThat(intruder.post("/api/boards/" + board + "/ticket", null).status()).isEqualTo(401);

@@ -3,8 +3,8 @@
 The app runs as one container. The `Dockerfile` builds the frontend, puts it inside the server, and the server answers
 for both. With everything on one address, cookies and WebSockets need no special settings.
 
-These steps use free plans: [Render](https://render.com) for the server, [Neon](https://neon.com) for Postgres, and
-[Brevo](https://www.brevo.com) for the emails with sign-up codes.
+These steps use free plans: [Render](https://render.com) for the server and [Neon](https://neon.com) for Postgres.
+Logging in with Google and GitHub is free too.
 
 ## 1. Database
 
@@ -21,19 +21,35 @@ Neon shows one address, `postgresql://USER:PASSWORD@HOST/DATABASE?...`. The serv
 
 The server creates its tables when it first starts.
 
-## 2. Email
+## 2. Google and GitHub logins
 
-Create a Brevo account, verify the address you want to send from, and make an SMTP key.
+Both need to know the app's address. Render's is `https://NAME.onrender.com`, where `NAME` is the `name` in
+`render.yaml`, unless someone else has it. If you use another address, replace it everywhere below.
 
-| Setting         | Value                             |
-| --------------- | --------------------------------- |
-| `MAIL_HOST`     | `smtp-relay.brevo.com`            |
-| `MAIL_USERNAME` | The login on Brevo's SMTP page    |
-| `MAIL_PASSWORD` | The SMTP key, not an API key      |
-| `MAIL_FROM`     | The address you verified          |
+**Google**: in the [Google Cloud console](https://console.cloud.google.com), make a project and open **Google Auth
+Platform**.
 
-Free Render servers can't connect to the usual email ports, 25, 465, and 587, so `render.yaml` uses 2525. Any other
-provider works too if it has STARTTLS on that port. Without `MAIL_HOST`, codes only appear in the server's log.
+1. Fill in the app's name and your email. Choose **External** as the audience.
+2. Under **Clients**, create a client of the type **Web application**.
+3. Add the authorised redirect URI `https://NAME.onrender.com/api/auth/finish/google`.
+4. Copy the client ID and secret.
+5. Under **Audience**, choose **Publish app**. Until then, only the test users you list there can log in. The app only
+   asks for a name and email, which doesn't need Google's review.
+
+**GitHub**: open **Settings > Developer settings > OAuth Apps** and choose **New OAuth App**.
+
+1. The homepage is `https://NAME.onrender.com`.
+2. The authorization callback URL is `https://NAME.onrender.com/api/auth/finish/github`.
+3. Copy the client ID, and generate a client secret.
+
+| Setting                | Value                       |
+| ---------------------- | --------------------------- |
+| `GOOGLE_CLIENT_ID`     | From Google                 |
+| `GOOGLE_CLIENT_SECRET` | From Google. Keep it secret |
+| `GITHUB_CLIENT_ID`     | From GitHub                 |
+| `GITHUB_CLIENT_SECRET` | From GitHub. Keep it secret |
+
+If a button leads to an error about the redirect address, the one given there isn't exactly the one the app uses.
 
 ## 3. Server
 
@@ -41,7 +57,7 @@ Push the repository to GitHub. In Render, choose **New > Blueprint** and pick it
 the settings above. Each push to `main` then deploys again.
 
 If you use your own domain, set `ALLOWED_ORIGINS` to its address, such as `https://diagrams.example.com`. Render's own
-address is allowed already.
+address is allowed already. Also change the addresses at Google and GitHub.
 
 ## What to expect from free plans
 

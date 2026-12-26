@@ -3,20 +3,18 @@
 //   node scripts/load-test.mjs cold   opening a board nobody has open, by length of history
 // docs/Performance.md explains the settings and results.
 import { randomUUID } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 // Several servers sharing a database can be given, separated by commas. People on a board are spread across them.
 const SERVERS = (process.env.API_URL ?? 'http://localhost:8080').split(',')
-const MAIL = process.env.MAIL_FOLDER ?? join(import.meta.dirname, '../.local/mail')
 const setting = (name, fallback) => Number(process.env[name] ?? fallback)
 
 const cookies = new Map()
-async function request(method, path, body, server = SERVERS[0]) {
+async function send(method, path, body, server = SERVERS[0]) {
   const response = await fetch(server + path, {
     method,
+    redirect: 'manual',
     headers: {
       'Content-Type': 'application/json',
       Cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; '),
@@ -28,19 +26,28 @@ async function request(method, path, body, server = SERVERS[0]) {
     const [, name, value] = cookie.match(/^([^=]+)=([^;]*)/)
     cookies.set(name, value)
   }
+  return response
+}
+
+async function request(method, path, body, server) {
+  const response = await send(method, path, body, server)
   const text = await response.text()
-  if (!response.ok && path !== '/api/me') throw new Error(`${method} ${path}: ${response.status} ${text}`)
+  if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${text}`)
   return text && JSON.parse(text)
 }
 
 async function signUp() {
-  await request('GET', '/api/me') // Sets the CSRF cookie.
+  const start = new URL((await send('GET', '/api/auth/start/google')).headers.get('location'))
+  if (start.hostname !== 'localhost') {
+    throw new Error('Start the backend with SPRING_PROFILES_ACTIVE=fake-login, and scripts/fake-login.mjs beside it.')
+  }
   const email = `load-${randomUUID()}@example.com`
-  const { id } = await request('POST', '/api/auth/signup', { displayName: 'Load', email, password: randomUUID() })
-  const mail = await readFile(join(MAIL, `${encodeURIComponent(email)}.txt`), 'utf8').catch(() => {
-    throw new Error(`No code in ${MAIL}. Start the backend with MAIL_HOST=" " so that it saves email there.`)
-  })
-  await request('POST', '/api/auth/verify', { id, code: mail.match(/code is (\d{6})/)[1] })
+  // fake-login.mjs would send back a code like this one.
+  const profile = { sub: email, email, email_verified: true, name: 'Load' }
+  const code = Buffer.from(JSON.stringify(profile)).toString('base64url')
+  const query = new URLSearchParams({ code, state: start.searchParams.get('state') })
+  await send('GET', `/api/auth/finish/google?${query}`)
+  await request('GET', '/api/me') // Sets the CSRF cookie.
 }
 
 const newBoard = async () => (await request('POST', '/api/boards', { title: 'Load test' })).id

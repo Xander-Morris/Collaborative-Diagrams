@@ -25,7 +25,7 @@ and `sync/PeerListener` receives.
 | people    | Everyone who has this board open on this server, and the newest edit it has          |
 | pointer   | Where someone is pointing, or what they are dragging                                 |
 | access    | Someone may have gained or lost access, so check everyone who is connected           |
-| loggedOut | Someone reset their password, so disconnect their earlier logins from every board    |
+| loggedOut | Someone's earlier logins ended, so disconnect those from every board                 |
 
 **A lost message does no lasting harm.** Every 10 seconds, each server reads what is new in the log of its open boards
 and repeats who it has. That makes up for a dropped message, a cut connection, or a server that stopped right after saving

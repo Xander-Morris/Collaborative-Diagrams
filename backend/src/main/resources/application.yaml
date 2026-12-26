@@ -23,21 +23,21 @@ spring:
       initialize-schema: never # Flyway owns the schema.
       # The default runs every minute, which would keep a scale-to-zero database awake.
       cleanup-cron: "0 0 * * * *"
-  mail:
-    # Any SMTP server that supports STARTTLS. Empty means emails are saved to app.mail.folder instead of sent.
-    host: ${MAIL_HOST:}
-    port: ${MAIL_PORT:587}
-    username: ${MAIL_USERNAME:}
-    password: ${MAIL_PASSWORD:}
-    properties:
-      mail.smtp:
-        auth: true
-        starttls:
-          enable: true
-          required: true
-        connectiontimeout: 10000
-        timeout: 10000
-        writetimeout: 10000
+  security:
+    oauth2:
+      client:
+        registration:
+          # docs/Deploying.md shows how to get these. The server starts without them, but nobody can log in.
+          google:
+            client-id: ${GOOGLE_CLIENT_ID:not-set}
+            client-secret: ${GOOGLE_CLIENT_SECRET:not-set}
+            scope: email, profile
+            redirect-uri: "{baseUrl}/api/auth/finish/{registrationId}"
+          github:
+            client-id: ${GITHUB_CLIENT_ID:not-set}
+            client-secret: ${GITHUB_CLIENT_SECRET:not-set}
+            scope: user:email
+            redirect-uri: "{baseUrl}/api/auth/finish/{registrationId}"
   mvc:
     problemdetails:
       enabled: true
@@ -47,8 +47,7 @@ spring:
 
 server:
   port: ${PORT:8080}
-  # Tomcat finds a visitor's address by reading X-Forwarded-For from the end, where the proxy writes. The "framework"
-  # strategy reads the start, which visitors can fill with anything to get around the login limit.
+  # Behind a proxy, this is how the server knows its own address, which Google and GitHub send people back to.
   forward-headers-strategy: native
   servlet:
     session:
@@ -75,15 +74,8 @@ app:
   media:
     per-person: ${MEDIA_PER_PERSON:100MB}
     total: ${MEDIA_TOTAL:500MB}
-  mail:
-    # Mail servers usually only accept an address they know you own.
-    from: ${MAIL_FROM:${MAIL_USERNAME:}}
-    folder: ${MAIL_FOLDER:../.local/mail}
 
 management:
-  health:
-    mail:
-      enabled: false # A mail outage shouldn't mark the whole app as down.
   endpoints:
     web:
       exposure:

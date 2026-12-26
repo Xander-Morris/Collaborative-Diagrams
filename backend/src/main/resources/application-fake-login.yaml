@@ -1,0 +1,15 @@
+# For development and tests: sends people to scripts/fake-login.mjs instead of Google and GitHub, so that no accounts or
+# keys are needed. Never use it on a real server.
+spring:
+  security:
+    oauth2:
+      client:
+        provider:
+          google:
+            authorization-uri: ${FAKE_LOGIN_URL:http://localhost:9000}/google/authorize
+            token-uri: ${FAKE_LOGIN_URL:http://localhost:9000}/token
+            user-info-uri: ${FAKE_LOGIN_URL:http://localhost:9000}/google/user
+          github:
+            authorization-uri: ${FAKE_LOGIN_URL:http://localhost:9000}/github/authorize
+            token-uri: ${FAKE_LOGIN_URL:http://localhost:9000}/token
+            user-info-uri: ${FAKE_LOGIN_URL:http://localhost:9000}/github/user

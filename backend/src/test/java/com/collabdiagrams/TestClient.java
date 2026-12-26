@@ -5,28 +5,24 @@ import java.io.UncheckedIOException;
 import java.net.CookieManager;
 import java.net.HttpCookie;
 import java.net.URI;
+import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 
+import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Behaves like the browser app: keeps cookies and echoes the CSRF cookie in a header. */
 public class TestClient {
-
-	/** Where the server under test puts its email. Starts with ".." like the default, which once stopped it starting. */
-	static final Path MAIL = Path.of("..", "backend", "target", "mail");
 
 	private static final JsonMapper JSON = JsonMapper.shared();
 
@@ -38,30 +34,20 @@ public class TestClient {
 
 	private String userId;
 
-	/** What a proxy would say about where this browser is. Its own, so that tests don't use up each other's limits. */
-	private String forwardedFor = randomAddress();
-
 	private final String email = UUID.randomUUID() + "@example.com";
 
 	TestClient(int port) {
 		this.baseUrl = "http://localhost:" + port;
 	}
 
-	static String randomAddress() {
-		var random = ThreadLocalRandom.current();
-		return "2001:db8::%x:%x:%x".formatted(random.nextInt(1, 0x10000), random.nextInt(1, 0x10000),
-				random.nextInt(1, 0x10000));
-	}
-
-	TestClient forwardedFor(String addresses) {
-		forwardedFor = addresses;
-		return this;
-	}
-
 	public record Response(int status, JsonNode body, HttpHeaders headers) {
 
 		public String text(String field) {
 			return body.get(field).asString();
+		}
+
+		String location() {
+			return headers.firstValue("Location").orElseThrow();
 		}
 
 		/** How long the browser is told to keep a cookie this response sets, or empty when it sets none. */
@@ -75,50 +61,43 @@ public class TestClient {
 		}
 	}
 
+	/** Signs up, or logs in to the account this person already has. */
 	public void signUp(String name) {
-		userId = verify(startSignUp(name, email).text("id"), emailedCode(email)).text("id");
+		logIn("google", FakeLogin.google(email, email, name));
+		userId = get("/api/me").text("id");
 	}
 
-	Response startSignUp(String name, String email) {
-		get("/api/me"); // Picks up the CSRF cookie.
-		return post("/api/auth/signup", Map.of("displayName", name, "email", email, "password", "correct horse"));
+	/** Uses the account {@link #signUp} made from this browser too. */
+	void logInAs(TestClient person) {
+		logIn("google", FakeLogin.google(person.email, person.email, "Ignored"));
 	}
 
-	Response verify(String signUpId, String code) {
-		return post("/api/auth/verify", Map.of("id", signUpId, "code", code));
+	/** Logs in with GitHub to an account that so far only used Google, which ends every other login. */
+	public void linkGitHub() {
+		logIn("github", FakeLogin.gitHub(email, email, "Ignored"));
 	}
 
-	/** The code in the latest email to an address. */
-	static String emailedCode(String email) {
-		try {
-			var text = Files.readString(MAIL.resolve(URLEncoder.encode(email, StandardCharsets.UTF_8) + ".txt"));
-			return text.replaceAll("(?s).*code is (\\d+).*", "$1");
+	/** Goes to Google or GitHub, agrees to share this profile, and comes back. Returns where that leads. */
+	String logIn(String provider, Map<String, ?> profile) {
+		return finishLogIn(provider, startLogIn(provider, ""), FakeLogin.code(profile));
+	}
+
+	/** Returns the state, which the provider hands back. */
+	String startLogIn(String provider, String query) {
+		var location = get("/api/auth/start/" + provider + query).location();
+		if (!location.startsWith(FakeLogin.URL + "/" + provider + "/authorize?")) {
+			throw new IllegalStateException("Sent to " + location);
 		}
-		catch (IOException ex) {
-			throw new UncheckedIOException(ex);
-		}
+		var address = UriComponentsBuilder.fromUriString(location).build(true).getQueryParams();
+		return URLDecoder.decode(address.getFirst("state"), StandardCharsets.UTF_8);
 	}
 
-	public Response startReset(String email) {
-		get("/api/me"); // Picks up the CSRF cookie.
-		return post("/api/auth/reset", Map.of("email", email));
+	String finishLogIn(String provider, String state, String code) {
+		return comeBack(provider, "?code=" + code + "&state=" + URLEncoder.encode(state, StandardCharsets.UTF_8));
 	}
 
-	Response finishReset(String resetId, String code, String password) {
-		return post("/api/auth/reset/verify", Map.of("id", resetId, "code", code, "password", password));
-	}
-
-	/** Resets the password of this person's account with an emailed code, which logs in here and nowhere else. */
-	public void resetPassword() {
-		var id = startReset(email).text("id");
-		if (finishReset(id, emailedCode(email), "new password").status() != 200) {
-			throw new IllegalStateException("The password was not reset");
-		}
-	}
-
-	Response logIn(String email, String password) {
-		get("/api/me");
-		return post("/api/auth/login", Map.of("email", email, "password", password));
+	String comeBack(String provider, String query) {
+		return get("/api/auth/finish/" + provider + query).location().replace(baseUrl, "");
 	}
 
 	/** The address {@link #signUp} uses. */
@@ -198,7 +177,6 @@ public class TestClient {
 
 	private Response send(String method, String path, Object body) {
 		var request = HttpRequest.newBuilder(URI.create(baseUrl + path));
-		request.header("X-Forwarded-For", forwardedFor);
 		var csrf = cookie("XSRF-TOKEN");
 		if (csrf != null) {
 			request.header("X-XSRF-TOKEN", csrf);

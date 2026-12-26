@@ -107,8 +107,8 @@ percentiles.
 
 ## Measuring it yourself
 
-Start the backend with `MAIL_HOST` set to a space, so that the script can read its sign-up code. It makes an account and
-its own boards, and deletes the boards afterwards. Use a database you don't mind testing in, and don't run it against a
+Start the backend with `SPRING_PROFILES_ACTIVE` set to `fake-login`, and run `node scripts/fake-login.mjs` beside it, so
+that the script can log in. It makes an account and its own boards, and deletes the boards afterwards. Use a database you don't mind testing in, and don't run it against a
 server other people are using.
 
 ```powershell

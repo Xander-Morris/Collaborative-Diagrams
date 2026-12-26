@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { redirect } from '@tanstack/react-router'
 import { api, ApiError } from './client'
 
@@ -27,48 +27,18 @@ export async function requireUser(queryClient: QueryClient, href: string) {
 /** Who is signed in, on pages guarded by `requireUser`. */
 export const useMe = (): User => useSuspenseQuery(meQuery).data!
 
-export type LogIn = { email: string; password: string }
-export type SignUp = LogIn & { displayName: string }
+/** Where the browser goes to log in or sign up. The server sends it to the provider, and in the end to `redirect`. */
+export const signInUrl = (provider: 'google' | 'github', redirect?: string) =>
+  `/api/auth/start/${provider}${redirect ? `?redirect=${encodeURIComponent(redirect)}` : ''}`
 
-/** Logs in. The server remembers this browser until they log out. */
-export const useLogIn = () => useSignIn<LogIn>('/auth/login')
+export const useLogOut = () => useLeave('/auth/logout')
 
-/** Emails a code to the address. The account is created once `useVerifyEmail` sends that code back. */
-export const useSignUp = () =>
-  useMutation({ mutationFn: (body: SignUp) => api<{ id: string }>('/auth/signup', { method: 'POST', body }) })
+/** Deletes the account and every board this person owns. */
+export const useDeleteAccount = () => useLeave('/me/delete')
 
-/** Finishes the sign up with this id, and logs in. */
-export const useVerifyEmail = () => useSignIn<{ id: string; code: string }>('/auth/verify')
-
-/** Emails a code to the address, if it has an account. `useFinishReset` sends that code back. */
-export const useStartReset = () =>
-  useMutation({
-    mutationFn: (body: { email: string }) => api<{ id: string }>('/auth/reset', { method: 'POST', body })
-  })
-
-/** Changes the password for the reset with this id, and logs in. Every other browser is logged out. */
-export const useFinishReset = () => useSignIn<{ id: string; code: string; password: string }>('/auth/reset/verify')
-
-function useSignIn<Body>(path: string) {
-  const queryClient = useQueryClient()
+function useLeave(path: string) {
   return useMutation({
-    mutationFn: (body: Body) => api<User>(path, { method: 'POST', body }),
-    onSuccess: (user) => {
-      // Everything cached was fetched as someone else.
-      queryClient.removeQueries()
-      queryClient.setQueryData(meQuery.queryKey, user)
-    }
-  })
-}
-
-export const useLogOut = () => useLeave<void>('/auth/logout')
-
-/** Deletes the account and every board this person owns. Asks for the password again. */
-export const useDeleteAccount = () => useLeave<{ password: string }>('/me/delete')
-
-function useLeave<Body>(path: string) {
-  return useMutation({
-    mutationFn: (body: Body) => api<void>(path, { method: 'POST', body }),
+    mutationFn: () => api<void>(path, { method: 'POST' }),
     // A full page load drops everything this person could see.
     onSuccess: () => window.location.assign('/')
   })

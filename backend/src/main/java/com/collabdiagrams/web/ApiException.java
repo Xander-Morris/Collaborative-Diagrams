@@ -34,8 +34,4 @@ public class ApiException extends ErrorResponseException {
 	public static ApiException tooManyRequests(String detail) {
 		return new ApiException(HttpStatus.TOO_MANY_REQUESTS, detail);
 	}
-
-	public static ApiException unavailable(String detail) {
-		return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, detail);
-	}
 }

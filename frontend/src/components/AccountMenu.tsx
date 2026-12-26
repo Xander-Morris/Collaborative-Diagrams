@@ -1,9 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { useDeleteAccount, useLogOut, useMe } from '@/src/api/auth'
 import { Avatar } from './Avatar'
 import { ErrorNote } from './ErrorNote'
-import { Field } from './Field'
 import { Button } from './ui/button'
 
 /** Who is logged in, and the ways out. */
@@ -54,34 +53,21 @@ export function AccountMenu() {
 function DeleteAccount({ onCancel }: { onCancel: () => void }) {
   const remove = useDeleteAccount()
 
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    remove.mutate({ password: String(new FormData(event.currentTarget).get('password')) })
-  }
-
   return (
-    <form onSubmit={onSubmit} className="mt-3 space-y-3 border-t pt-3">
+    <div className="mt-3 space-y-3 border-t pt-3">
       <p>
         This deletes your account and every board you own, for everyone on them. What you drew on other people's boards
         stays, credited to “Deleted user”. This can't be undone.
       </p>
-      <Field
-        label="Password"
-        name="password"
-        type="password"
-        autoComplete="current-password"
-        maxLength={72}
-        autoFocus
-      />
       <ErrorNote error={remove.error} />
       <div className="flex justify-end gap-2">
         <Button variant="ghost" size="sm" onClick={onCancel} disabled={remove.isPending}>
           Cancel
         </Button>
-        <Button type="submit" variant="destructive" size="sm" disabled={remove.isPending}>
+        <Button variant="destructive" size="sm" onClick={() => remove.mutate()} disabled={remove.isPending}>
           Delete my account
         </Button>
       </div>
-    </form>
+    </div>
   )
 }

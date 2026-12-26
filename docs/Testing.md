@@ -50,4 +50,6 @@ The first and last print a seed when they fail. The [README](../README.md) shows
 - jsdom has no layout. `src/test/setup.ts` gives React Flow the little it needs, and `src/test/canvas/mouse.ts` drags the
   way React Flow expects.
 - `src/test/app.tsx` opens the app at any address, and `src/test/elements.ts` makes shapes.
+- Nothing contacts Google or GitHub. `FakeLogin` stands in for them in the backend tests, and `scripts/fake-login.mjs` in
+  the browser tests, so the server still does everything it does with the real ones.
 - Backend tests make their own accounts and boards, so they can share a database.

@@ -270,7 +270,7 @@ class ExportTest extends IntegrationTest {
 		var lin = account("Lin");
 		var shared = ada.createBoard("Shared");
 		exports.add(UUID.fromString(shared), UUID.fromString(lin.userId()), Format.SVG);
-		assertThat(lin.post("/api/me/delete", Map.of("password", "correct horse")).status()).isEqualTo(204);
+		assertThat(lin.post("/api/me/delete", null).status()).isEqualTo(204);
 		assertThat(count()).isZero();
 	}
 

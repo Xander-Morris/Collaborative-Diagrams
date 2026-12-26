@@ -71,30 +71,45 @@ npm run dev
 
 Open http://localhost:5173.
 
-### Sign-up codes
+### Logging in
 
-Signing up asks for a code sent by email. Nothing is really sent by default: the code is in the backend's log, and in a
-file named after the address in `.local\mail`.
+There are two ways to log in while developing.
 
-To send real email, create a file named `.env` in the repo root and restart the backend. Git ignores this file. Any
-provider that offers SMTP with STARTTLS works. For [Resend](https://resend.com):
+**With a pretend Google and GitHub**, which needs no setup. In a third terminal:
 
-```properties
-MAIL_HOST=smtp.resend.com
-MAIL_PORT=587
-MAIL_USERNAME=resend
-MAIL_PASSWORD=<your Resend API key>
-MAIL_FROM=onboarding@resend.dev
+```powershell
+node scripts/fake-login.mjs
 ```
 
-`onboarding@resend.dev` only delivers to the email of the Resend account itself. To reach anyone else, verify a domain
-at Resend and use an address on it as `MAIL_FROM`.
+Then restart the backend from step 2 with this set first:
 
-Environment variables with the same names win over the file, which is how to set them on a server. Always set `MAIL_HOST`
+```powershell
+$env:SPRING_PROFILES_ACTIVE = "fake-login"
+```
+
+The buttons now lead to a page where you type any name and email. The same email is the same person. Never use this
 where real people sign up.
 
-To go back to codes in the log for one terminal, run `$env:MAIL_HOST = " "` before starting the backend. The space
-matters, because PowerShell deletes a variable set to nothing.
+**With the real ones.** Make a Google client and a GitHub OAuth app as [Deploying.md](Deploying.md) describes, but with
+these addresses. GitHub allows one address for each app, so the one you deploy needs its own.
+
+| Where                       | Address                                         |
+| --------------------------- | ----------------------------------------------- |
+| Google redirect URI         | `http://localhost:5173/api/auth/finish/google`  |
+| GitHub homepage             | `http://localhost:5173`                         |
+| GitHub callback URL         | `http://localhost:5173/api/auth/finish/github`  |
+
+Put the keys in a file named `.env` in the repo root, which Git ignores, and restart the backend:
+
+```properties
+GOOGLE_CLIENT_ID=<from Google>
+GOOGLE_CLIENT_SECRET=<from Google>
+GITHUB_CLIENT_ID=<from GitHub>
+GITHUB_CLIENT_SECRET=<from GitHub>
+```
+
+Environment variables with the same names win over the file, which is how to set them on a server. With neither, the
+buttons lead to an error page at Google or GitHub.
 
 ## Stop the app
 
@@ -125,9 +140,10 @@ npm run test:coverage
 
 Both fail below 100% coverage, as CI does. [Testing.md](Testing.md) says how to find what was missed.
 
-Browser tests, with the database and backend running, and the backend started with `$env:MAIL_HOST = " "`,
-because they read the codes from `.local\mail`. They use Microsoft Edge. If a frontend is already
-running on port 5173 they use it, so it must have been started with `$env:API_URL` set. Otherwise they start one:
+Browser tests, with the database and backend running, and the backend started with
+`$env:SPRING_PROFILES_ACTIVE = "fake-login"`. They use Microsoft Edge. They start the pretend Google and GitHub unless
+it is already running. If a frontend is already running on port 5173 they use it, so it must have been started with
+`$env:API_URL` set. Otherwise they start one:
 
 ```powershell
 $env:API_URL = "http://localhost:8081"

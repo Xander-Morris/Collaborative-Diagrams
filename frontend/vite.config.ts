@@ -20,7 +20,8 @@ export default defineConfig({
   server: {
     // Same-origin API, as in production where the frontend host rewrites /api.
     proxy: {
-      '/api': process.env.API_URL ?? 'http://localhost:8080',
+      // Keeping this address, not the backend's, is what brings people back here after logging in.
+      '/api': { target: process.env.API_URL ?? 'http://localhost:8080', changeOrigin: false },
       '/ws': { target: process.env.API_URL ?? 'http://localhost:8080', ws: true }
     }
   }

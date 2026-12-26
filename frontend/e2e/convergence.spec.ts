@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { SyncEngine, type Socket } from '../src/sync/engine'
 import type { Change } from '../src/sync/protocol'
-import { emailedCode, PASSWORD } from './account'
 
 // The real client engine against the real server, with random edits and dropped connections. No browser involved.
 // Repeat a failure with: SYNC_SEED=<seed> npm run e2e -- convergence
@@ -21,9 +20,10 @@ function randomFrom(seed: number) {
 
 async function account() {
   const cookies = new Map<string, string>()
-  const request = async (method: string, path: string, body?: unknown) => {
+  const send = async (method: string, path: string, body?: unknown) => {
     const response = await fetch(API + path, {
       method,
+      redirect: 'manual',
       headers: {
         'Content-Type': 'application/json',
         Cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; '),
@@ -35,13 +35,17 @@ async function account() {
       const [, name, value] = cookie.match(/^([^=]+)=([^;]*)/)!
       cookies.set(name, value)
     }
-    return response.json()
+    return response
   }
-  await request('GET', '/api/me').catch(() => null) // Sets the CSRF cookie. The 401 has no body.
+  const start = await send('GET', '/api/auth/start/google')
+  const state = new URL(start.headers.get('location')!).searchParams.get('state')!
+  // scripts/fake-login.mjs would send back a code like this one.
   const email = `${randomUUID()}@example.com`
-  const { id } = await request('POST', '/api/auth/signup', { displayName: 'Ada', email, password: PASSWORD })
-  await request('POST', '/api/auth/verify', { id, code: await emailedCode(email) })
-  return request
+  const profile = { sub: email, email, email_verified: true, name: 'Ada' }
+  const code = Buffer.from(JSON.stringify(profile)).toString('base64url')
+  await send('GET', `/api/auth/finish/google?${new URLSearchParams({ code, state })}`)
+  await send('GET', '/api/me') // Sets the CSRF cookie.
+  return async (method: string, path: string, body?: unknown) => (await send(method, path, body)).json()
 }
 
 test('real clients and server converge', async () => {

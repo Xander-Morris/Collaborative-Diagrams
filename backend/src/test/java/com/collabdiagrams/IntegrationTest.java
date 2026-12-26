@@ -2,6 +2,7 @@ package com.collabdiagrams;
 
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -12,6 +13,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
+@ActiveProfiles("fake-login")
 public abstract class IntegrationTest {
 
 	@LocalServerPort
@@ -28,11 +30,10 @@ public abstract class IntegrationTest {
 
 	@DynamicPropertySource
 	static void database(DynamicPropertyRegistry registry) {
-		registry.add("spring.mail.host", () -> "");
+		registry.add("FAKE_LOGIN_URL", () -> FakeLogin.URL);
 		// Low, so that most tests with several edits also go through snapshots.
 		registry.add("app.snapshot-interval", () -> 5);
 		registry.add("app.peer-interval", () -> "1s");
-		registry.add("app.mail.folder", TestClient.MAIL::toString);
 		var url = System.getenv("TEST_DATABASE_URL");
 		if (url != null) {
 			registry.add("spring.datasource.url", () -> url);
@@ -51,7 +52,7 @@ public abstract class IntegrationTest {
 	/** The same person, using the server on another port. */
 	protected static TestClient elsewhere(TestClient person, int port) {
 		var client = new TestClient(port);
-		client.logIn(person.email(), "correct horse");
+		client.logInAs(person);
 		return client;
 	}
 

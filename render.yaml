@@ -11,9 +11,6 @@ services:
         value: "true"
       - key: TICKET_SECRET
         generateValue: true
-      # Free servers can't use the normal email ports.
-      - key: MAIL_PORT
-        value: "2525"
       # Render asks for these when the service is created.
       - key: DATABASE_URL
         sync: false
@@ -21,11 +18,11 @@ services:
         sync: false
       - key: DATABASE_PASSWORD
         sync: false
-      - key: MAIL_HOST
+      - key: GOOGLE_CLIENT_ID
         sync: false
-      - key: MAIL_USERNAME
+      - key: GOOGLE_CLIENT_SECRET
         sync: false
-      - key: MAIL_PASSWORD
+      - key: GITHUB_CLIENT_ID
         sync: false
-      - key: MAIL_FROM
+      - key: GITHUB_CLIENT_SECRET
         sync: false

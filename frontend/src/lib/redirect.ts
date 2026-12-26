@@ -6,3 +6,9 @@ export function redirectSearch(search: Record<string, unknown>): { redirect?: st
   const { origin } = window.location
   return URL.canParse(redirect, origin) && new URL(redirect, origin).origin === origin ? { redirect } : {}
 }
+
+/** For the log in and sign up pages, where the server also says `?error=` when it didn't work. */
+export function signInSearch(search: Record<string, unknown>): { redirect?: string; error?: string } {
+  const { error } = search
+  return { ...redirectSearch(search), ...(typeof error === 'string' && { error }) }
+}

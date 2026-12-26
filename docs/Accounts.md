@@ -2,72 +2,50 @@
 
 ## Accounts
 
-Everyone needs an account: a username, an email, and a password. Usernames can contain spaces and be shared by several
-people; only the email has to be unique. Opening a board or the board list while logged out leads to the log in page, and then
-back to where the person was going.
+Everyone needs an account, which they get by choosing "Sign up with Google" or "Sign up with GitHub". There are no
+passwords, and the app never sends email. Opening a board or the board list while logged out leads to the log in page,
+and then back to where the person was going.
 
-Passwords are stored as BCrypt hashes. The login itself is a session cookie, kept in Postgres, so it survives a backend
-restart.
+The name and email come from Google or GitHub when the account is made, and don't follow later changes there. Names can
+be shared by several people; only the email has to be unique. Someone without a name on GitHub gets their username.
 
-## Proving an email is yours
+Signing up and logging in are the same thing on the server: the first time makes the account. The two pages only differ
+in their wording.
 
-Signing up sends a 6-digit code to the email, and the account is only created once that code is entered. Until then the
-sign up waits in the `pending_sign_up` table, where it can't log in, be invited to a board, or stop anyone else from
-using the address.
+## How logging in works
 
-It is a code rather than a link so that nobody can be tricked into finishing someone else's sign up. If a stranger signs
-up with your email and their password, the code reaches you, but it only works on the stranger's page.
+1. The button leads to `/api/auth/start/google`, which sends the browser to Google.
+2. Google asks the person, and sends the browser back to `/api/auth/finish/google` with a code.
+3. The server trades the code for a token, and uses that to read the person's name and email. It then forgets the token.
+4. The browser gets a session cookie and goes on to where it was going. The session is kept in Postgres, so it survives
+   a restart.
 
-- A code works for 15 minutes and allows 5 guesses.
-- An email is sent at most 5 codes an hour. This limits guessing, and unwanted mail.
-- A network address can cause at most 20 codes an hour, so one visitor can't send mail to many strangers. Finished sign
-  ups don't count, so an office or a class can share an address.
-- A request over a limit is refused before its password and code are hashed. Hashing is slow on purpose, so a stranger
-  could otherwise keep the server busy with requests that get nowhere.
-- Reloading the page loses the sign up, so the person starts again.
-- Accounts made before this existed were never checked, and still work.
+Spring Security does most of this, including checking that the browser that comes back is the one that left. Someone who
+cancels, or whose login fails, returns to the log in page, which says why.
 
-Without a mail server, emails are saved in `.local/mail` and printed in the backend's log.
-[RunningInstructions.md](RunningInstructions.md) shows how to send real ones.
+## Whose account it is
 
-## Forgetting a password
+An account remembers the id that Google or GitHub has for its owner, in `google_id` and `github_id`. An id never changes,
+so it is looked for first.
 
-"Forgot your password?" on the log in page emails an 8-digit code. Entering it with a new password changes the password
-and logs in.
+An id the app hasn't seen is matched by email, so someone who signed up with Google can also log in with GitHub if both
+have the same email. This is safe only because the email is proven:
 
-- **The limits are the ones for sign-up codes**: 15 minutes, 5 guesses, 5 codes an hour for an email, and 20 for a
-  network address. The code is longer because there is an existing account to win by guessing for months.
-- **The page doesn't say whether an email has an account.** Without one, no email is sent, but the answer is the same.
-  Signing up does say when an email is taken, so this isn't a secret from someone determined.
-- **Every other browser is logged out**, because whoever made the reset necessary may still be logged in. Boards they
-  have open disconnect at once, on every server, and ask them to log in again. Changes they hadn't saved wait in the tab.
-- **It ends a login lock** on that email, so guessing at someone's password can't keep them out for long.
-- Codes sent earlier stop working once one has been used.
+- **Google** has to say that the email is verified.
+- **GitHub** accounts can have several. Only the primary one counts, and it has to be verified.
+- **Every other browser is logged out** when an account gets a new way to log in, and boards open there disconnect.
+  Accounts from the app's earliest days had emails nobody checked, so whoever made one may not be the owner of the email.
+- **An account already tied to a different id is refused**, even with the same email. Companies give old addresses to new
+  people, who shouldn't get the previous person's boards.
 
-Each account has a number that goes up with every reset, `login_version`. Sessions and the tickets that open boards carry
-the number from when they were made, and a board refuses any that don't match. So a ticket fetched just before a reset is
-useless after it.
+Each account has a number, `login_version`, that goes up whenever its logins have to end. Sessions and the tickets that
+open boards carry the number from when they were made, and a board refuses any that don't match.
 
-## Guessing passwords
+## Accounts from when there were passwords
 
-Wrong passwords are counted for 15 minutes from the first one. After too many, every login is refused until the 15
-minutes are over, even with the right password. Logging in successfully doesn't count.
-
-| Counted per     | Limit | Stops                                                              |
-| --------------- | ----- | ------------------------------------------------------------------ |
-| Email           | 10    | Guessing one person's password, even from many computers           |
-| Network address | 50    | Trying common passwords on many accounts. Offices share an address |
-
-- An email without an account is limited in the same way, so the limit doesn't reveal who has one.
-- The attempt is counted before the password is checked, so sending many guesses at once doesn't help.
-- The counts are in the `login_attempts` table, so several servers share them and a restart doesn't clear them.
-- Someone could lock another person out on purpose by guessing at their email. It only stops new logins: browsers that
-  are already logged in keep working.
-
-Behind a proxy, the visitor's address is the last public one in the `X-Forwarded-For` header, because anything before it
-could be made up. This expects one proxy on a private network. With another public proxy in front, such as Cloudflare,
-its addresses must be added to `server.tomcat.remoteip.internal-proxies`, or its visitors share a limit.
-The limit on sign-up codes uses the same address.
+People used to sign up with an email, a password, and an emailed code. Those accounts still work: logging in with Google
+or GitHub opens the one with the same email. Someone whose email is with neither can add it to a GitHub account and make
+it the primary one there. The migration `V15__google_and_github.sql` deleted the passwords.
 
 ## Staying logged in
 
@@ -78,20 +56,20 @@ Both halves of a login last 90 days: the session in Postgres and the cookie in t
 is logged in each time it opens, and the reply sends the cookie again, so every visit starts the 90 days over. Someone
 who is remembered goes from the home page straight to their boards.
 
-Logging out ends the session on the server, so a copied cookie stops working too.
+Logging out ends the session on the server, so a copied cookie stops working too. It doesn't log out of Google or GitHub.
+
+Someone who leaves for Google or GitHub and never comes back has a session too, which is deleted after 15 minutes.
 
 ## Deleting an account
 
-"Delete account" in the account menu asks for the password again, in case the computer was left logged in. Wrong ones
-count towards the same limit as logging in.
+"Delete account" in the account menu explains what will happen and asks again.
 
 - **Boards they own are deleted for everyone**, and close at once for anyone who has them open.
 - **They leave everyone else's boards, but what they drew stays.** A board is stored as the list of its edits, so
   taking theirs out would break it. History credits those edits to "Deleted user".
 - **Every login ends**, on every browser and server.
-- **The name, email, and password are erased.** The empty `app_user` row stays, because the edits refer to it. The email
-  can be used to sign up again, which makes a new account with nothing in it. A sign up for that email that was never
-  finished may hold it until codes are next cleaned up, an hour or more later.
+- **The name, email, and Google and GitHub ids are erased.** The empty `app_user` row stays, because the edits refer to
+  it. The same person can sign up again, which makes a new account with nothing in it.
 
 ## The old guest mode
 
@@ -132,9 +110,8 @@ browser, and `sync/Room` on the server. All of this also works between people co
 
 ## Where the code is
 
-- Backend: `auth/AuthService` signs people up, checks passwords, and deletes accounts, and `auth/AuthController` keeps them logged in.
-  `auth/LoginAttempts` limits password guesses, `auth/PendingSignUps` and `auth/PasswordResets` hold the codes,
-  `auth/CodeLimits` limits them, and `web/Mailer` sends them. `board/BoardService` checks every role.
-  It also removes the boards of a deleted account.
-- Frontend: `requireUser` in `api/auth.ts` guards the pages that need an account. The rest is in `components/AuthForm`,
-  `ResetPassword`, `AccountMenu`, and `ShareMenu`.
+- Backend: `auth/SecurityConfig` sends people to Google or GitHub and back, `auth/ProviderProfiles` asks who they are, and
+  `auth/AuthService` finds or makes their account, and deletes accounts. `auth/AuthController` keeps them logged in.
+  `board/BoardService` checks every role. It also removes the boards of a deleted account.
+- Frontend: `requireUser` in `api/auth.ts` guards the pages that need an account. The rest is in `components/SignIn`,
+  `AccountMenu`, and `ShareMenu`.
