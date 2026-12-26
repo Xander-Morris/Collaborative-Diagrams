@@ -26,7 +26,7 @@ test('a board downloads as PNG, SVG, and PDF', async ({ page }) => {
     expect(download.suggestedFilename()).toMatch(new RegExp(`\\.${name.toLowerCase()}$`))
     const file = await readFile(await download.path(), 'latin1')
     expect(file.startsWith(start)).toBe(true)
-    if (name === 'SVG') expect(file).toContain('>Plan</text>')
+    if (name === 'SVG') expect(file).toContain('>Plan</tspan>')
     await expect(page.getByText(`Your ${name} is ready.`)).toBeVisible()
   }
 })

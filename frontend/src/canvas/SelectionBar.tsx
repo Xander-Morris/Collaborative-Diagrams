@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { Toolbar } from '@base-ui/react/toolbar'
 import { useViewport } from '@xyflow/react'
@@ -12,8 +12,9 @@ import { connectorEnds } from './geometry'
 
 /** Space between the bar and the selection, which leaves the resize handles free. */
 const GAP = 16
-/** Nearer the top than this, there is no room above. */
+/** Nearer the top than this, there is no room above, and each more row needs more. */
 const ROOM_ABOVE = 64
+const ROW = 52
 
 type Props = {
   /** What is selected. Never empty. */
@@ -26,16 +27,45 @@ type Props = {
   onDelete: () => void
 }
 
-/** Floats by the selection with what can be done to it. */
-export function SelectionBar({ elements, document, submit, onFront, onBack, onDuplicate, onDelete }: Props) {
-  const { x, y, zoom } = useViewport()
-  const nodes = elements.filter((element) => element.kind === 'node')
-  const connectors = elements.filter((element) => element.kind === 'connector')
+type BesideProps = Pick<Props, 'elements' | 'document'> & {
+  /** How many bars there are, one above the other. */
+  rows: number
+  /** Whether one of them is the bar for text, which needs more room. */
+  wide: boolean
+  children: ReactNode
+}
 
+/** Floats by some elements, above them when there is room. */
+export function Beside({ elements, document, rows, wide, children }: BesideProps) {
+  const { x, y, zoom } = useViewport()
   const { left, right, top, bottom } = boundsOf(elements, document)
   const above = top * zoom + y - GAP
   const below = bottom * zoom + y + GAP
-  const isAbove = above >= ROOM_ABOVE
+  const half = wide ? 'min(20.5rem, 50%)' : '8.5rem'
+  const extra = (rows - 1) * ROW
+  const isAbove = above >= ROOM_ABOVE + extra
+
+  return (
+    <div
+      className={cn(
+        'pointer-events-none absolute z-10 flex w-max max-w-full -translate-x-1/2 flex-col items-center gap-1.5 *:pointer-events-auto',
+        isAbove && '-translate-y-full'
+      )}
+      style={{
+        // Stays on the screen when the elements are partly off it.
+        left: `clamp(${half}, ${((left + right) / 2) * zoom + x}px, 100% - ${half})`,
+        top: isAbove ? `min(${above}px, 100% - 1rem)` : `clamp(1rem, ${below}px, 100% - 4rem - ${extra}px)`
+      }}
+    >
+      {children}
+    </div>
+  )
+}
+
+/** What can be done to the selection. */
+export function SelectionBar({ elements, submit, onFront, onBack, onDuplicate, onDelete }: Omit<Props, 'document'>) {
+  const nodes = elements.filter((element) => element.kind === 'node')
+  const connectors = elements.filter((element) => element.kind === 'connector')
 
   const setStyle = (style: 'solid' | 'dashed') => {
     const others = connectors.filter((connector) => connector.style !== style)
@@ -43,18 +73,7 @@ export function SelectionBar({ elements, document, submit, onFront, onBack, onDu
   }
 
   return (
-    <Toolbar.Root
-      aria-label="Selection"
-      className={cn(
-        'absolute z-10 flex -translate-x-1/2 gap-1 rounded-xl border bg-card p-1 shadow-md',
-        isAbove && '-translate-y-full'
-      )}
-      style={{
-        // Stays on the screen when the selection is partly off it.
-        left: `clamp(8.5rem, ${((left + right) / 2) * zoom + x}px, 100% - 8.5rem)`,
-        top: isAbove ? `min(${above}px, 100% - 1rem)` : `clamp(1rem, ${below}px, 100% - 4rem)`
-      }}
-    >
+    <Toolbar.Root aria-label="Selection" className="flex gap-1 rounded-xl border bg-card p-1 shadow-md">
       {nodes.length > 0 && <ColorPicker nodes={nodes} submit={submit} />}
       {connectors.length > 0 &&
         (['solid', 'dashed'] as const).map((style) => (

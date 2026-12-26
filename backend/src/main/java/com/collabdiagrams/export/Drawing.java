@@ -9,7 +9,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
+import com.collabdiagrams.export.RichText.Run;
+import com.collabdiagrams.export.RichText.Style;
 import com.collabdiagrams.export.Shapes.Box;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -22,9 +25,8 @@ record Drawing(List<Mark> marks, Rectangle2D bounds) {
 
 	private static final double MARGIN = 32;
 
-	private static final int SHAPE_TEXT = 14;
-
-	private static final double SHAPE_LINE = 20;
+	/** How tall a line is for each pixel of its text. In the frontend, {@code leading-[calc(20/14)]}. */
+	private static final double SHAPE_LEADING = 20 / 14.0;
 
 	private static final double SHAPE_PADDING_X = 12;
 
@@ -32,7 +34,7 @@ record Drawing(List<Mark> marks, Rectangle2D bounds) {
 
 	private static final int LABEL_TEXT = 12;
 
-	private static final double LABEL_LINE = 16;
+	private static final double LABEL_LEADING = 16 / 12.0;
 
 	private static final double LABEL_PADDING_X = 6;
 
@@ -56,8 +58,23 @@ record Drawing(List<Mark> marks, Rectangle2D bounds) {
 	record Path(double x, double y, Outline outline, Color fill, Color stroke, boolean dashed) implements Mark {
 	}
 
-	/** One line of text. {@code x} is its middle when centred, and otherwise its left edge. */
-	record Text(double x, double baseline, String text, int size, boolean centered, Color color) implements Mark {
+	/**
+	 * One line of text. {@code x} is its middle when centred, and otherwise its left edge. {@code color} is for runs
+	 * without their own.
+	 */
+	record Text(double x, double baseline, List<Run> runs, boolean centered, Color color) implements Mark {
+
+		Color color(Run run) {
+			return run.style().color() == null ? color : Palette.of(run.style().color()).text();
+		}
+	}
+
+	/** A line of text with the room it needs. */
+	private record TextLine(List<Run> runs, double width, double above, double below) {
+
+		double height() {
+			return above + below;
+		}
 	}
 
 	static Drawing of(Collection<ObjectNode> elements, Typeface typeface) {
@@ -111,20 +128,21 @@ record Drawing(List<Mark> marks, Rectangle2D bounds) {
 		}
 
 		private void connectorLabel(ObjectNode connector) {
-			var label = clean(connector);
+			var label = connector.get("label").stringValue();
 			if (label.isEmpty()) {
 				return;
 			}
 			var ends = ends(connector);
 			var x = (ends.start().getX() + ends.end().getX()) / 2;
 			var y = (ends.start().getY() + ends.end().getY()) / 2;
-			var lines = typeface.wrap(label, LABEL_TEXT, LABEL_MAX_WIDTH - 2 * LABEL_PADDING_X);
-			var width = widest(lines, LABEL_TEXT) + 2 * LABEL_PADDING_X;
-			var height = lines.size() * LABEL_LINE + 2 * LABEL_PADDING_Y;
+			var lines = lines(RichText.plain(withoutLastBreak(label), LABEL_TEXT), LABEL_LEADING,
+					LABEL_MAX_WIDTH - 2 * LABEL_PADDING_X);
+			var width = widest(lines) + 2 * LABEL_PADDING_X;
+			var height = height(lines) + 2 * LABEL_PADDING_Y;
 			marks.add(new Path(x - width / 2, y - height / 2, Shapes.rounded(width, height, LABEL_CORNER), Palette.PAGE,
 					null, false));
 			include(x - width / 2, y - height / 2, width, height);
-			text(lines, x, y - height / 2 + LABEL_PADDING_Y, LABEL_TEXT, LABEL_LINE, true, Palette.HEADING);
+			text(lines, x, y - height / 2 + LABEL_PADDING_Y, true, Palette.HEADING);
 		}
 
 		private void node(ObjectNode node) {
@@ -141,13 +159,14 @@ record Drawing(List<Mark> marks, Rectangle2D bounds) {
 				marks.add(new Path(box.x(), box.y(), outline, colors.fill(), isSticky ? null : colors.line(), false));
 			}
 
-			var label = clean(node);
+			var label = node.get("label").stringValue();
 			if (label.isEmpty()) {
 				return;
 			}
-			var lines = typeface.wrap(label, SHAPE_TEXT, box.w() - 2 * SHAPE_PADDING_X);
-			var height = lines.size() * SHAPE_LINE + 2 * SHAPE_PADDING_Y;
-			var width = widest(lines, SHAPE_TEXT);
+			var lines = lines(RichText.parse(withoutLastBreak(label), node.path("format").stringValue("")),
+					SHAPE_LEADING, box.w() - 2 * SHAPE_PADDING_X);
+			var height = height(lines) + 2 * SHAPE_PADDING_Y;
+			var width = widest(lines);
 			var top = box.y() + switch (box.shape()) {
 				case "text" -> 0;
 				case "triangle" -> box.h() - height;
@@ -156,8 +175,7 @@ record Drawing(List<Mark> marks, Rectangle2D bounds) {
 			var x = isText ? box.x() + SHAPE_PADDING_X : box.x() + box.w() / 2;
 			// Text that doesn't fit spills out of its shape, and shouldn't be cut off.
 			include(isText ? x : x - width / 2, top, width, height);
-			text(lines, x, top + SHAPE_PADDING_Y, SHAPE_TEXT, SHAPE_LINE, !isText,
-					isText ? colors.text() : Palette.HEADING);
+			text(lines, x, top + SHAPE_PADDING_Y, !isText, isText ? colors.text() : Palette.HEADING);
 		}
 
 		/** Sticky notes look like paper. Stacked faint boxes stand in for a blur, which PDF doesn't have. */
@@ -168,19 +186,61 @@ record Drawing(List<Mark> marks, Rectangle2D bounds) {
 			}
 		}
 
-		private void text(List<String> lines, double x, double top, int size, double lineHeight, boolean centered,
-				Color color) {
-			var baseline = top + typeface.baseline(size, lineHeight);
+		/** Breaks text into the lines that fit a width. */
+		private List<TextLine> lines(RichText text, double leading, double width) {
+			return text.lines()
+				.stream()
+				.flatMap(line -> typeface.wrap(line.runs().stream().map(Builder::clean).toList(), width)
+					.stream()
+					.map(runs -> measure(runs, line.size(), leading)))
+				.toList();
+		}
+
+		/** Like the browser, lines up the letters of every size, and leaves at least the room that plain text needs. */
+		private TextLine measure(List<Run> runs, int size, double leading) {
+			double above = 0;
+			double below = 0;
+			for (var style : Stream.concat(Stream.of(Style.plain(size)), runs.stream().map(Run::style)).toList()) {
+				var ascent = typeface.ascent(style);
+				var descent = typeface.descent(style);
+				var spare = (style.size() * leading - ascent - descent) / 2;
+				above = Math.max(above, ascent + spare);
+				below = Math.max(below, descent + spare);
+			}
+			return new TextLine(runs, typeface.width(runs), above, below);
+		}
+
+		private void text(List<TextLine> lines, double x, double top, boolean centered, Color color) {
 			for (var line : lines) {
-				if (!line.isEmpty()) {
-					marks.add(new Text(x, baseline, line, size, centered, color));
+				var baseline = top + line.above();
+				highlights(line, centered ? x - line.width() / 2 : x, baseline);
+				if (!line.runs().isEmpty()) {
+					marks.add(new Text(x, baseline, line.runs(), centered, color));
 				}
-				baseline += lineHeight;
+				top += line.height();
 			}
 		}
 
-		private double widest(List<String> lines, int size) {
-			return lines.stream().mapToDouble(line -> typeface.width(line, size)).max().orElseThrow();
+		private void highlights(TextLine line, double left, double baseline) {
+			for (var run : line.runs()) {
+				var width = typeface.width(run);
+				var highlight = run.style().highlight();
+				if (highlight != null && Palette.of(highlight).highlight() != null) {
+					var ascent = typeface.ascent(run.style());
+					marks.add(new Path(left, baseline - ascent,
+							Shapes.outline("rectangle", width, ascent + typeface.descent(run.style())),
+							Palette.of(highlight).highlight(), null, false));
+				}
+				left += width;
+			}
+		}
+
+		private static double widest(List<TextLine> lines) {
+			return lines.stream().mapToDouble(TextLine::width).max().orElseThrow();
+		}
+
+		private static double height(List<TextLine> lines) {
+			return lines.stream().mapToDouble(TextLine::height).sum();
 		}
 
 		private void include(double x, double y, double w, double h) {
@@ -188,12 +248,16 @@ record Drawing(List<Mark> marks, Rectangle2D bounds) {
 			bounds = bounds == null ? area : bounds.createUnion(area);
 		}
 
-		/** The label without tabs, or the control characters that XML and fonts can't hold. */
-		private static String clean(ObjectNode element) {
-			return element.get("label")
-				.stringValue()
+		/** Like the browser, a line break at the very end doesn't start another line. */
+		private static String withoutLastBreak(String label) {
+			return label.replaceFirst("\n$", "");
+		}
+
+		/** Text without tabs, or the control characters that XML and fonts can't hold. */
+		private static Run clean(Run run) {
+			return new Run(run.text()
 				.replace("\t", "        ")
-				.replaceAll("[^\\n\\x20-\\x7E\\xA0-\\uD7FF\\uE000-\\uFFFD\\x{10000}-\\x{10FFFF}]", "");
+				.replaceAll("[^\\x20-\\x7E\\xA0-\\uD7FF\\uE000-\\uFFFD\\x{10000}-\\x{10FFFF}]", ""), run.style());
 		}
 	}
 }

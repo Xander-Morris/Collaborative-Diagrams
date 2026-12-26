@@ -49,13 +49,15 @@ The canvas is drawn by the browser, which the server doesn't have. `Drawing` wor
 outlines and lines of text, and `Renderer` writes that list as each kind of file.
 
 So shapes are described twice, in `shapes.ts` and `Shapes.java`. Both must pass the cases in `protocol/drawing.json`, and
-a test compares the colours in `Palette.java` with the stylesheets. A change to how the canvas looks needs the same
+a test compares the colours in `Palette.java` with the stylesheets. Formatted text is read twice too, in `richText.ts` and
+`RichText.java`, which share the cases in `protocol/format.json`. A change to how the canvas looks needs the same
 change here.
 
 Exports differ from the screen in a few ways:
 
 - **Lines of text can break in slightly different places**, because Java and the browser measure text differently.
-- **Characters that Geist lacks use the server's fonts** in PNG and PDF, so emoji aren't in colour. A minimal Linux image
+- **Arial, Times New Roman, and Courier New become Liberation fonts**, which are free and have letters of the same width.
+- **Characters that a font lacks use the server's fonts** in PNG and PDF, so emoji aren't in colour. A minimal Linux image
   needs `fontconfig` and some fonts, such as Noto, or Java can't draw text at all.
-- **An SVG has Geist inside it**, which browsers use. Some drawing programs ignore it and pick another font.
-- **In a PDF, text can be selected**, apart from characters that Geist lacks.
+- **An SVG has the fonts it uses inside it**, which browsers use. Some drawing programs ignore it and pick another font.
+- **In a PDF, text can be selected**, apart from characters that its font lacks.

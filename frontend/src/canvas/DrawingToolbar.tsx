@@ -137,9 +137,11 @@ type ToolButtonProps = Pick<
   shortcut?: string
   /** Whether it is on, for buttons that can be. */
   active?: boolean
+  /** For words instead of an icon. */
+  wide?: boolean
 }
 
-export function ToolButton({ label, shortcut, active, disabled, onClick, ...props }: ToolButtonProps) {
+export function ToolButton({ label, shortcut, active, wide, disabled, onClick, ...props }: ToolButtonProps) {
   return (
     <Toolbar.Button
       aria-label={label}
@@ -152,6 +154,7 @@ export function ToolButton({ label, shortcut, active, disabled, onClick, ...prop
       title={shortcut ? `${label} (${shortcut})` : label}
       className={cn(
         'grid size-9 touch-none place-items-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-heading focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted data-popup-open:text-heading aria-disabled:pointer-events-none aria-disabled:opacity-40 [&_svg]:size-4.5',
+        wide && 'flex w-auto items-center gap-1 px-2.5 text-sm whitespace-nowrap',
         active && 'bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground'
       )}
       {...props}

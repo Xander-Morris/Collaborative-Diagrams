@@ -2,7 +2,10 @@ import { useEffect, useEffectEvent } from 'react'
 
 /** Whether a key or clipboard event belongs to something else, such as a text field or an open menu. */
 export function isElsewhere({ target, defaultPrevented }: Event): boolean {
-  return defaultPrevented || (target instanceof Element && target.closest('input, textarea, [role=menu]') !== null)
+  return (
+    defaultPrevented ||
+    (target instanceof Element && target.closest('input, textarea, [contenteditable=true], [role=menu]') !== null)
+  )
 }
 
 /** Runs actions by key, such as `]` or `mod+shift+z`. `mod` is Ctrl, or Cmd on a Mac. */

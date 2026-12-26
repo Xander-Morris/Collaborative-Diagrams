@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
+import { flushSync } from 'react-dom'
 import {
   Background,
   ConnectionMode,
@@ -21,9 +22,12 @@ import { Cursors } from './Cursors'
 import { ConnectorEdge, DraftConnector, type ConnectorEdgeType } from './Connector'
 import { ShapeNode, type ShapeNodeType } from './ShapeNode'
 import type { Point } from './geometry'
-import { SelectionBar } from './SelectionBar'
+import { decode, encode, formatOf, partsOf, restyled, withHeading, type Line } from './richText'
+import { Beside, SelectionBar } from './SelectionBar'
 import { shapeInfo, type PlaceableShape } from './shapes'
-import { useShortcuts } from './shortcuts'
+import { isElsewhere, useShortcuts } from './shortcuts'
+import { TextBar } from './TextBar'
+import type { TextTools } from './textTools'
 import { backZ, frontZ, inOrder, nextZ, previousZ } from './stacking'
 import type { ToolDrag } from './toolDrag'
 import { ToolGhost, type OnDrop } from './ToolGhost'
@@ -107,6 +111,8 @@ function Canvas({ document, editable, tool, setTool, drag, onDragEnd, submit, pr
   // These belong to this viewer, so they stay out of the shared document.
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [editing, setEditing] = useState<string | null>(null)
+  /** The tools for the text being typed. */
+  const [typing, setTyping] = useState<TextTools | null>(null)
   /** Just placed and still being typed in. Undo treats placing it and typing in it as one step. */
   const fresh = useRef<string | null>(null)
   /** Where the pointer is on the board, if it is over it. */
@@ -234,6 +240,7 @@ function Canvas({ document, editable, tool, setTool, drag, onDragEnd, submit, pr
     setTool(SELECT)
   }
 
+  const edited = editing && document.get(editing)
   const chosen = useMemo(() => [...selected].flatMap((id) => document.get(id) ?? []), [document, selected])
 
   const add = (elements: Element[]) => {
@@ -263,6 +270,30 @@ function Canvas({ document, editable, tool, setTool, drag, onDragEnd, submit, pr
   const chosenNodes = () => inOrder(chosen.filter((element) => element.kind === 'node'))
   const toFront = () => restack(chosenNodes(), frontZ(document), nextZ)
   const toBack = () => restack(chosenNodes().reverse(), backZ(document), previousZ)
+
+  const texts = chosen.filter((element) => element.kind === 'node' && element.label.trim() !== '') as NodeElement[]
+
+  /** Changes how all the text in the selection looks. */
+  const reformat = (change: (lines: Line[]) => Line[]) => {
+    const changes = texts.flatMap(({ id, label, format = '' }): Change[] => {
+      const next = encode(change(decode(label, format))).format
+      return next === format ? [] : [{ type: 'update', id, props: { format: next } }]
+    })
+    if (changes.length === 0) return
+    // Drawn at once, to see whether the text still fits its box.
+    flushSync(() => submit(changes))
+    const grown = texts.flatMap(({ id, shape, h }): Change[] => {
+      const text = canvas.current!.querySelector(`.react-flow__node[data-id="${id}"] [data-text]`)!
+      return shape === 'text' && text.scrollHeight > h ? [{ type: 'update', id, props: { h: text.scrollHeight } }] : []
+    })
+    if (grown.length > 0) submit(grown, { amend: true })
+  }
+
+  const wholeText = (): TextTools => ({
+    format: formatOf(texts.flatMap(({ label, format }) => partsOf(decode(label, format)))),
+    restyle: (change) => reformat((lines) => restyled(lines, change)),
+    setHeading: (heading) => reformat((lines) => withHeading(lines, heading))
+  })
 
   useShortcuts(editable, {
     'mod+a': () => {
@@ -351,18 +382,23 @@ function Canvas({ document, editable, tool, setTool, drag, onDragEnd, submit, pr
     () => ({
       editing,
       resizable: editable && selecting,
-      finishEditing: (element: Element, label: string, height: number) => {
+      setTyping,
+      finishEditing: (element: Element, { label, format }: { label: string; format?: string }, height: number) => {
         setEditing(null)
         const amend = fresh.current === element.id
         fresh.current = null
+        const old = (element.kind === 'node' && element.format) || ''
+        const changed = label !== element.label || (format ?? '') !== old
+        // The format says which letters it is about, so the two are saved together.
+        const props = format || old ? { label, format } : { label }
         if (element.kind === 'node' && element.shape === 'text') {
           // An empty text box would be invisible.
           if (!label.trim()) submit([{ type: 'delete', id: element.id }], { amend })
-          else if (label !== element.label) {
-            submit([{ type: 'update', id: element.id, props: { label, h: Math.max(element.h, height) } }], { amend })
+          else if (changed) {
+            submit([{ type: 'update', id: element.id, props: { ...props, h: Math.max(element.h, height) } }], { amend })
           }
-        } else if (label !== element.label) {
-          submit([{ type: 'update', id: element.id, props: { label } }], { amend })
+        } else if (changed) {
+          submit([{ type: 'update', id: element.id, props }], { amend })
         }
       },
       resize: (id: string, { x, y, width, height }: { x: number; y: number; width: number; height: number }) =>
@@ -383,10 +419,9 @@ function Canvas({ document, editable, tool, setTool, drag, onDragEnd, submit, pr
   useEffect(() => {
     if (!onlySelected) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Enter' || event.defaultPrevented) return
-      if (event.target instanceof window.Element && event.target.closest('input, textarea, button, a, [role=menu]')) {
-        return
-      }
+      if (event.key !== 'Enter') return
+      if (isElsewhere(event)) return
+      if (event.target instanceof window.Element && event.target.closest('button, a')) return
       event.preventDefault() // Otherwise it types a new line into the editor it opens.
       edit(onlySelected)
     }
@@ -438,15 +473,22 @@ function Canvas({ document, editable, tool, setTool, drag, onDragEnd, submit, pr
         <Controls showInteractive={false} />
         <Cursors presence={presence} />
         {editable && selecting && !editing && drafts.size === 0 && chosen.length > 0 && (
-          <SelectionBar
-            elements={chosen}
-            document={document}
-            submit={submit}
-            onFront={toFront}
-            onBack={toBack}
-            onDuplicate={duplicate}
-            onDelete={removeChosen}
-          />
+          <Beside elements={chosen} document={document} rows={texts.length > 0 ? 2 : 1} wide={texts.length > 0}>
+            {texts.length > 0 && <TextBar {...wholeText()} />}
+            <SelectionBar
+              elements={chosen}
+              submit={submit}
+              onFront={toFront}
+              onBack={toBack}
+              onDuplicate={duplicate}
+              onDelete={removeChosen}
+            />
+          </Beside>
+        )}
+        {typing && edited && (
+          <Beside elements={[edited]} document={document} rows={1} wide>
+            <TextBar {...typing} />
+          </Beside>
         )}
         {editable && drag && <ToolGhost {...drag} onEnd={drop} />}
       </ReactFlow>

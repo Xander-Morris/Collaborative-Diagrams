@@ -36,7 +36,10 @@ export function applyChanges(document: BoardDocument, changes: readonly Change[]
 /** The properties of `to` that `from` doesn't share. Both are the same kind of element. */
 export function changedProps(from: Element, to: Element): ElementProps {
   const old = new Map<string, unknown>(Object.entries(from))
-  return Object.fromEntries(Object.entries(to).filter(([name, value]) => old.get(name) !== value))
+  const props: ElementProps = Object.fromEntries(Object.entries(to).filter(([name, value]) => old.get(name) !== value))
+  // Only text that was formatted has a format, and an update can't take a property away.
+  if ('format' in from && from.format && !('format' in to)) props.format = ''
+  return props
 }
 
 /** The changes that turn one document into another, in an order the server accepts. */

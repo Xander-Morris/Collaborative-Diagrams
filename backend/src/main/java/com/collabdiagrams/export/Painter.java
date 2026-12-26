@@ -4,6 +4,7 @@ import java.awt.BasicStroke;
 import java.awt.Graphics2D;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Rectangle2D;
 
 /** Draws a board with Java's own graphics, which PNG and PDF share. */
 final class Painter {
@@ -50,12 +51,20 @@ final class Painter {
 	}
 
 	private static void text(Drawing.Text text, Typeface typeface, Graphics2D graphics) {
-		graphics.setColor(text.color());
-		var x = text.centered() ? text.x() - typeface.width(text.text(), text.size()) / 2 : text.x();
-		for (var run : typeface.runs(text.text(), text.size())) {
-			graphics.setFont(run.font());
-			graphics.drawString(run.text(), (float) x, (float) text.baseline());
-			x += run.width();
+		var x = text.centered() ? text.x() - typeface.width(text.runs()) / 2 : text.x();
+		for (var run : text.runs()) {
+			graphics.setColor(text.color(run));
+			var start = x;
+			for (var piece : typeface.pieces(run)) {
+				graphics.setFont(piece.font());
+				graphics.drawString(piece.text(), (float) x, (float) text.baseline());
+				x += piece.width();
+			}
+			if (run.style().underline()) {
+				var thickness = typeface.underlineThickness(run.style());
+				graphics.fill(new Rectangle2D.Double(start,
+						text.baseline() + typeface.underlineOffset(run.style()) - thickness / 2, x - start, thickness));
+			}
 		}
 	}
 }

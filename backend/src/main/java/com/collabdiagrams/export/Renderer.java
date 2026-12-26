@@ -7,6 +7,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.Base64;
+import java.util.Collection;
+import java.util.TreeMap;
 
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
@@ -14,6 +16,7 @@ import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
 
+import com.collabdiagrams.export.RichText.Style;
 import de.rototor.pdfbox.graphics2d.PdfBoxGraphics2D;
 import de.rototor.pdfbox.graphics2d.PdfBoxGraphics2DFontTextDrawer;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -95,10 +98,13 @@ class Renderer {
 		var width = drawing.bounds().getWidth();
 		var height = drawing.bounds().getHeight();
 		var scale = Math.min(PDF_SCALE, PDF_MAX_SIDE / Math.max(width, height));
-		try (var document = new PDDocument(); var fonts = new PdfBoxGraphics2DFontTextDrawer();
-				var font = Typeface.open()) {
+		try (var document = new PDDocument(); var fonts = new PdfBoxGraphics2DFontTextDrawer()) {
 			// Keeps text as text, so it can be selected. Without a font here, letters are drawn as shapes.
-			fonts.registerFont("Geist Regular", font);
+			for (var style : styles(drawing)) {
+				try (var font = Typeface.open(Typeface.file(style))) {
+					fonts.registerFont(typeface.name(style), font);
+				}
+			}
 			var page = new PDPage(new PDRectangle((float) (width * scale), (float) (height * scale)));
 			document.addPage(page);
 			var graphics = new PdfBoxGraphics2D(document, page.getMediaBox());
@@ -122,11 +128,14 @@ class Renderer {
 		xml.writeAttribute("height", number(bounds.getHeight()));
 		xml.writeAttribute("viewBox", "%s %s %s %s".formatted(number(bounds.getX()), number(bounds.getY()),
 				number(bounds.getWidth()), number(bounds.getHeight())));
-		xml.writeAttribute("font-family", "Geist, system-ui, sans-serif");
 		xml.writeStartElement("style");
-		try (var font = Typeface.open()) {
-			xml.writeCharacters("@font-face{font-family:Geist;src:url(data:font/ttf;base64,"
-					+ Base64.getEncoder().encodeToString(font.readAllBytes()) + ")}");
+		for (var style : styles(drawing)) {
+			try (var font = Typeface.open(Typeface.file(style))) {
+				xml.writeCharacters("@font-face{font-family:\"%s\";font-weight:%s;font-style:%s;src:url(data:font/ttf;base64,%s)}"
+					.formatted(Typeface.family(style), style.bold() ? "bold" : "normal",
+							style.italic() ? "italic" : "normal",
+							Base64.getEncoder().encodeToString(font.readAllBytes())));
+			}
 		}
 		xml.writeEndElement();
 		xml.writeEmptyElement("rect");
@@ -143,6 +152,17 @@ class Renderer {
 		}
 		xml.writeEndElement();
 		xml.close();
+	}
+
+	/** One style for each font file that a drawing uses. */
+	private static Collection<Style> styles(Drawing drawing) {
+		var byFile = new TreeMap<String, Style>();
+		for (var mark : drawing.marks()) {
+			if (mark instanceof Drawing.Text text) {
+				text.runs().forEach(run -> byFile.put(Typeface.file(run.style()), run.style()));
+			}
+		}
+		return byFile.values();
 	}
 
 	private static void path(XMLStreamWriter xml, Drawing.Path path) throws XMLStreamException {
@@ -166,12 +186,27 @@ class Renderer {
 		xml.writeAttribute("xml:space", "preserve");
 		xml.writeAttribute("x", number(text.x()));
 		xml.writeAttribute("y", number(text.baseline()));
-		xml.writeAttribute("font-size", number(text.size()));
 		if (text.centered()) {
 			xml.writeAttribute("text-anchor", "middle");
 		}
-		color(xml, "fill", text.color());
-		xml.writeCharacters(text.text());
+		for (var run : text.runs()) {
+			var style = run.style();
+			xml.writeStartElement("tspan");
+			xml.writeAttribute("font-family", Typeface.family(style) + ", system-ui, sans-serif");
+			xml.writeAttribute("font-size", number(style.size()));
+			if (style.bold()) {
+				xml.writeAttribute("font-weight", "bold");
+			}
+			if (style.italic()) {
+				xml.writeAttribute("font-style", "italic");
+			}
+			if (style.underline()) {
+				xml.writeAttribute("text-decoration", "underline");
+			}
+			color(xml, "fill", text.color(run));
+			xml.writeCharacters(run.text());
+			xml.writeEndElement();
+		}
 		xml.writeEndElement();
 	}
 

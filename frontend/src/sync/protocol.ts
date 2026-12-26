@@ -27,6 +27,8 @@ export type NodeElement = {
   w: number
   h: number
   label: string
+  /** How the label looks, as `richText.ts` describes. Missing or empty when it is all plain. */
+  format?: string
   color: string
   /** Fractional index. Higher strings draw in front. */
   z: string

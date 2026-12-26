@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+import com.collabdiagrams.export.RichText.Run;
+import com.collabdiagrams.export.RichText.Style;
 import com.collabdiagrams.export.Shapes.Box;
 import com.collabdiagrams.sync.Elements;
 import org.junit.jupiter.api.BeforeAll;
@@ -52,6 +54,10 @@ class DrawingTest {
 
 	private static List<Drawing.Text> texts(Drawing drawing) {
 		return drawing.marks().stream().filter(Drawing.Text.class::isInstance).map(Drawing.Text.class::cast).toList();
+	}
+
+	private static String words(Drawing.Text text) {
+		return String.join("", text.runs().stream().map(Run::text).toList());
 	}
 
 	private static List<Drawing.Path> paths(Drawing drawing) {
@@ -142,7 +148,7 @@ class DrawingTest {
 			.map(element -> node(element.get("id").stringValue(), Map.of("z", element.get("z").stringValue())))
 			.toArray(ObjectNode[]::new);
 		// Elements.node uses the id as the label.
-		assertThat(texts(draw(elements)).stream().map(Drawing.Text::text))
+		assertThat(texts(draw(elements)).stream().map(DrawingTest::words))
 			.containsExactlyElementsOf(cases.at("/stacking/order").valueStream().map(JsonNode::stringValue).toList());
 	}
 
@@ -160,11 +166,12 @@ class DrawingTest {
 		for (var color : colors) {
 			var rule = "data-color='" + color + "'\\][^}]*--shape-%s: light-dark\\((#\\w+)";
 			assertThat(Palette.of(color)).isEqualTo(new Palette(light(css, rule.formatted("fill")),
-					light(css, rule.formatted("line")), light(css, rule.formatted("text"))));
+					light(css, rule.formatted("line")), light(css, rule.formatted("text")),
+					light(css, rule.formatted("highlight"))));
 		}
 		var index = Files.readString(Path.of("../frontend/src/index.css"));
 		var plain = new Palette(light(index, "--card: (#\\w+)"), light(index, "--muted-foreground: (#\\w+)"),
-				light(index, "--heading: (#\\w+)"));
+				light(index, "--heading: (#\\w+)"), null);
 		assertThat(Palette.of("slate")).isEqualTo(plain);
 		assertThat(Palette.of("unheard")).isEqualTo(plain);
 		assertThat(List.of(Palette.MUTED, Palette.HEADING)).containsExactly(plain.line(), plain.text());
@@ -181,7 +188,7 @@ class DrawingTest {
 		assertThat(marks).hasSize(10);
 		assertThat(paths(drawing).stream().map(Drawing.Path::dashed)).containsExactly(false, false, true, false, false,
 				false, false);
-		assertThat(texts(drawing).stream().map(Drawing.Text::text)).containsExactly("calls", "a", "b");
+		assertThat(texts(drawing).stream().map(DrawingTest::words)).containsExactly("calls", "a", "b");
 		var label = texts(drawing).getFirst();
 		assertThat(label.x()).isEqualTo(280);
 		assertThat(label.baseline()).isBetween(40.0, 48.0);
@@ -189,18 +196,26 @@ class DrawingTest {
 	}
 
 	@Test
+	void connectorLabelsKeepTheirBlankLines() {
+		var label = texts(draw(node("a", Map.of("label", "")), node("b", Map.of("x", 400, "label", "")),
+				connector("c", Map.of("label", "one\n\ntwo"))));
+		assertThat(label.stream().map(DrawingTest::words)).containsExactly("one", "two");
+		assertThat(label.getLast().baseline() - label.getFirst().baseline()).isCloseTo(32, within(0.001));
+	}
+
+	@Test
 	void textIsPlacedByTheKindOfShape() {
 		var words = "one\n\ntwo\n";
 		var centered = texts(draw(node("a", Map.of("label", words, "shape", "rectangle", "h", 200))));
 		// Three lines, the middle one empty, because a break at the end doesn't start another.
-		assertThat(centered.stream().map(Drawing.Text::text)).containsExactly("one", "two");
-		assertThat(centered.getLast().baseline() - centered.getFirst().baseline()).isEqualTo(40);
+		assertThat(centered.stream().map(DrawingTest::words)).containsExactly("one", "two");
+		assertThat(centered.getLast().baseline() - centered.getFirst().baseline()).isCloseTo(40, within(0.001));
 		assertThat(centered.getFirst().x()).isEqualTo(80);
 		assertThat(centered.getFirst().centered()).isTrue();
 		assertThat(centered.getFirst().color()).isEqualTo(Palette.HEADING);
 
 		var triangle = texts(draw(node("a", Map.of("label", words, "shape", "triangle", "h", 200))));
-		assertThat(triangle.getFirst().baseline() - centered.getFirst().baseline()).isEqualTo(62);
+		assertThat(triangle.getFirst().baseline() - centered.getFirst().baseline()).isCloseTo(62, within(0.001));
 
 		var box = draw(node("a", Map.of("label", words, "shape", "text", "color", "red")));
 		assertThat(paths(box)).isEmpty();
@@ -225,8 +240,8 @@ class DrawingTest {
 		var drawing = draw(node("a", Map.of("label", label, "h", 30)));
 		var lines = texts(drawing);
 		assertThat(lines).hasSizeGreaterThan(5);
-		assertThat(lines).allSatisfy(line -> assertThat(typeface.width(line.text(), 14)).isLessThanOrEqualTo(136.5));
-		assertThat(String.join("", lines.stream().map(Drawing.Text::text).toList()).replace(" ", ""))
+		assertThat(lines).allSatisfy(line -> assertThat(typeface.width(line.runs())).isLessThanOrEqualTo(136.5));
+		assertThat(String.join("", lines.stream().map(DrawingTest::words).toList()).replace(" ", ""))
 			.isEqualTo(label.replace(" ", ""));
 		assertThat(drawing.bounds().getMinY()).isLessThan(lines.getFirst().baseline() - 32);
 		assertThat(drawing.bounds().getMaxY()).isGreaterThan(lines.getLast().baseline() + 32);
@@ -238,12 +253,103 @@ class DrawingTest {
 	@Test
 	void unusualCharactersAreKeptWhenTheyCanBe() {
 		var lines = texts(draw(node("a", Map.of("label", "\u0001a\tb 😀 漢字 <&>\u0007", "w", 400))));
-		assertThat(lines.stream().map(Drawing.Text::text)).containsExactly("a        b 😀 漢字 <&>");
+		assertThat(lines.stream().map(DrawingTest::words)).containsExactly("a        b 😀 漢字 <&>");
 		// Fonts other than Geist fill in for what it doesn't have.
-		var runs = typeface.runs("a😀b", 14);
-		assertThat(runs.stream().map(Typeface.Run::text)).containsExactly("a", "😀", "b");
+		var runs = typeface.pieces(new Run("a😀b", Style.plain(14)));
+		assertThat(runs.stream().map(Typeface.Piece::text)).containsExactly("a", "😀", "b");
 		assertThat(runs.get(1).font().getFamily()).isNotEqualTo(runs.getFirst().font().getFamily());
 		assertThat(runs.get(2).font()).isEqualTo(runs.getFirst().font());
+	}
+
+	/** A style as the shared cases write it, with the size of its line left out. */
+	private static String code(Style style, int lineSize) {
+		var parts = new ArrayList<String>();
+		if (style.bold()) {
+			parts.add("b");
+		}
+		if (style.italic()) {
+			parts.add("i");
+		}
+		if (style.underline()) {
+			parts.add("u");
+		}
+		if (!style.font().equals("geist")) {
+			parts.add("f-" + style.font());
+		}
+		if (style.size() != lineSize) {
+			parts.add("s-" + style.size());
+		}
+		if (style.color() != null) {
+			parts.add("c-" + style.color());
+		}
+		if (style.highlight() != null) {
+			parts.add("h-" + style.highlight());
+		}
+		return String.join(",", parts);
+	}
+
+	@Test
+	void formatsMeanTheSameAsOnTheCanvas() throws Exception {
+		var formats = JSON.readTree(Path.of("../protocol/format.json").toFile());
+		for (var group : List.of("valid", "outOfRange")) {
+			for (var expected : formats.get(group)) {
+				var text = RichText.parse(expected.get("label").stringValue(), expected.get("format").stringValue());
+				var lines = text.lines().stream().map(line -> Map.of("size", line.size(), "runs",
+						line.runs().stream().map(run -> List.of(run.text(), code(run.style(), line.size()))).toList()));
+				assertThat(JSON.<JsonNode>valueToTree(lines.toList())).isEqualTo(expected.get("lines"));
+			}
+		}
+	}
+
+	@Test
+	void linesAreAsTallAsTheirLargestTextWithTheLettersLinedUp() {
+		var drawing = draw(node("t", Map.of("shape", "text", "w", 500, "label", "Big\nsmall LARGE\nend", "format",
+				"0:1 10-15:s-48,f-times")));
+		var lines = texts(drawing);
+		assertThat(lines.stream().map(DrawingTest::words)).containsExactly("Big", "small LARGE", "end");
+		// 32 and 48 pixels, at 20 / 14 each, and then the rest of a plain line.
+		assertThat(lines.get(2).baseline() - 8).isBetween((32 + 48) * 20 / 14.0 + 10, (32 + 48) * 20 / 14.0 + 20);
+		assertThat(drawing.bounds().getHeight()).isBetween((32 + 48 + 14) * 20 / 14.0 + 16 + 64,
+				(32 + 48 + 14) * 20 / 14.0 + 16 + 64 + 5);
+	}
+
+	@Test
+	void stylesSurviveWrapping() {
+		var lines = texts(draw(node("a", Map.of("label", "one two three four five six", "w", 100, "format", "4-18:b"))));
+		assertThat(lines).hasSizeGreaterThan(1);
+		var bold = lines.stream().flatMap(line -> line.runs().stream()).filter(run -> run.style().bold());
+		assertThat(String.join(" ", bold.map(run -> run.text().strip()).toList())).isEqualTo("two three four");
+	}
+
+	@Test
+	void highlightsAreBehindTheirTextAndColoursReplaceTheShapes() {
+		var drawing = draw(node("a", Map.of("shape", "text", "color", "red", "label", "plain marked odd", "format",
+				"6-12:c-blue,h-yellow 13-16:h-unheard")));
+		var mark = paths(drawing);
+		assertThat(mark).hasSize(1);
+		assertThat(mark.getFirst().fill()).isEqualTo(Palette.of("yellow").highlight());
+		var line = texts(drawing).getFirst();
+		assertThat(mark.getFirst().x()).isCloseTo(12 + typeface.width(line.runs().getFirst()), within(0.001));
+		assertThat(line.runs().stream().map(line::color)).containsExactly(Palette.of("red").text(),
+				Palette.of("blue").text(), Palette.of("red").text(), Palette.of("red").text());
+
+		var centered = draw(node("a", Map.of("label", "all", "format", "0-3:h-green")));
+		var bounds = paths(centered).getLast();
+		assertThat(bounds.x()).isCloseTo(80 - typeface.width(texts(centered).getFirst().runs()) / 2, within(0.001));
+	}
+
+	@Test
+	void everyFontHasEveryFace() {
+		for (var font : List.of("geist", "arial", "times", "courier", "unheard")) {
+			for (var bold : List.of(true, false)) {
+				for (var italic : List.of(true, false)) {
+					var style = new Style(font, 20, bold, italic, false, null, null);
+					assertThat(typeface.width(new Run("Text 漢", style))).isPositive();
+					assertThat(typeface.name(style).contains("Bold")).as(typeface.name(style)).isEqualTo(bold);
+					assertThat(typeface.name(style).contains("Italic")).as(typeface.name(style)).isEqualTo(italic);
+				}
+			}
+		}
 	}
 
 	@Test

@@ -179,3 +179,14 @@ test('a large edit is sent in parts but undone at once', async () => {
   expect(server.document.size).toBe(0)
   expect(a.can()).toEqual([false, true])
 })
+
+test('undoing the first formatting of a text makes it plain again', async () => {
+  const a = await join()
+  a.edit(create(node('n')))
+  a.edit({ type: 'update', id: 'n', props: { format: '0-1:b' } })
+  a.undo()
+  expect(a.see().get('n')).toMatchObject({ label: 'n', format: '' })
+  a.redo()
+  expect(a.see().get('n')).toMatchObject({ format: '0-1:b' })
+  expect(server.document).toEqual(a.see())
+})

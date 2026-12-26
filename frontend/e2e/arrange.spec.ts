@@ -82,12 +82,14 @@ test('the bar by the selection colours, duplicates, and restacks', async ({ page
   await expect(page.locator('.react-flow__node [data-color="green"]')).toHaveCount(2)
   await expect(shapes(page).first()).toHaveAttribute('data-id', newest!)
 
-  // A note at the top edge has its bar below, and one at the side keeps its bar on the screen.
+  // A note at the top edge has its bars below, and one at the side keeps them on the screen.
   await sticky(page, 'Corner', 1250, 60)
   const corner = (await shape(page, 'Sticky note: Corner').boundingBox())!
-  const moved = (await bar.boundingBox())!
+  const text = page.getByRole('toolbar', { name: 'Text' })
+  const moved = (await text.boundingBox())!
   expect(moved.y).toBeCloseTo(corner.y + corner.height + 16, 0)
   expect(moved.x + moved.width).toBeLessThanOrEqual(1280)
+  expect((await bar.boundingBox())!.y).toBeGreaterThan(moved.y + moved.height)
 })
 
 test('an earlier version can be looked at and restored', async ({ page }) => {

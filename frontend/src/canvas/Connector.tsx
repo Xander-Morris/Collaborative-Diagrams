@@ -70,7 +70,7 @@ export const ConnectorEdge = memo(function ConnectorEdge({
                 label={element.label}
                 name="Connector label"
                 className="block max-w-48 px-1.5 py-0.5"
-                onFinish={(label, height) => finishEditing(element, label, height)}
+                onFinish={(label, height) => finishEditing(element, { label }, height)}
               />
             ) : (
               <p className="max-w-48 px-1.5 py-0.5 wrap-break-word whitespace-pre-wrap">{element.label}</p>

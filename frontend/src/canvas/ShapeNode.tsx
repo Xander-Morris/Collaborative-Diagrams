@@ -3,7 +3,8 @@ import { Handle, NodeResizer, Position, type Node, type NodeProps } from '@xyflo
 import { cn } from '@/src/lib/utils'
 import type { NodeElement } from '@/src/sync/protocol'
 import { useCanvas } from './CanvasContext'
-import { LabelEditor } from './LabelEditor'
+import { FormattedText } from './FormattedText'
+import { RichEditor } from './RichEditor'
 import { shapePath } from './shapes'
 
 export type ShapeNodeType = Node<{ element: NodeElement }, 'shape'>
@@ -16,11 +17,14 @@ export const ShapeNode = memo(function ShapeNode({
   width = element.w,
   height = element.h
 }: NodeProps<ShapeNodeType>) {
-  const { editing, resizable, finishEditing, resize } = useCanvas()
+  const { editing, resizable, finishEditing, setTyping, resize } = useCanvas()
   const isText = element.shape === 'text'
   const isSticky = element.shape === 'sticky'
   // The editor and the label share these, so text doesn't jump when typing starts.
-  const text = cn('w-full px-3 py-2 text-sm/5 wrap-break-word whitespace-pre-wrap', !isText && 'text-center')
+  const text = cn(
+    'w-full px-3 py-2 text-sm leading-[calc(20/14)] wrap-break-word whitespace-pre-wrap',
+    !isText && 'text-center'
+  )
 
   return (
     <div
@@ -48,14 +52,15 @@ export const ShapeNode = memo(function ShapeNode({
         </svg>
       )}
       {editing === id ? (
-        <LabelEditor
+        <RichEditor
           label={element.label}
-          name="Text"
-          className={cn('relative', text)}
-          onFinish={(label, textHeight) => finishEditing(element, label, textHeight)}
+          format={element.format}
+          className={text}
+          onTools={setTyping}
+          onFinish={(typed, textHeight) => finishEditing(element, typed, textHeight)}
         />
       ) : (
-        <p className={cn('relative', text)}>{element.label}</p>
+        <FormattedText label={element.label} format={element.format} className={cn('relative', text)} />
       )}
       <Handle type="source" position={Position.Top} isConnectable={isConnectable} className="shape-handle" />
       {selected && resizable && (

@@ -1,0 +1,13 @@
+{
+  "valid": [
+    {"label":"","format":"","lines":[{"size":14,"runs":[]}]},
+    {"label":"a\n\nb","format":"","lines":[{"size":14,"runs":[["a",""]]},{"size":14,"runs":[]},{"size":14,"runs":[["b",""]]}]},
+    {"label":"Hello world","format":"0-5:b","lines":[{"size":14,"runs":[["Hello","b"],[" world",""]]}]},
+    {"label":"Title\nand text","format":"0:1 10-14:i,u,f-times,s-24,c-red,h-yellow","lines":[{"size":32,"runs":[["Title",""]]},{"size":14,"runs":[["and ",""],["text","i,u,f-times,s-24,c-red,h-yellow"]]}]},
+    {"label":"a\nb\nc\nd\ne\nf","format":"0:1 1:2 2:3 3:4 4:5 5:6 2-3:b,s-8","lines":[{"size":32,"runs":[["a",""]]},{"size":28,"runs":[["b","b,s-8"]]},{"size":24,"runs":[["c",""]]},{"size":20,"runs":[["d",""]]},{"size":18,"runs":[["e",""]]},{"size":16,"runs":[["f",""]]}]}
+  ],
+  "outOfRange": [
+    {"label":"ab\nc","format":"7:1 1-90:b 200-300:i","lines":[{"size":14,"runs":[["a",""],["b","b"]]},{"size":14,"runs":[["c","b"]]}]}
+  ],
+  "invalid": ["b", "0:0", "0:7", "0-5", "0-5:", "0-5:x", "0-5:s-7", "0-5:s-97", "0-5:s-100", "0-5:c-Red", "0-5:c-", "0-5:b,", "0-5:b  6-7:b", " 0-5:b", "0-5:b ", "0-1000:b", "0-5:b,b,b,b,b,b,b,b", "0-5:b\n"]
+}

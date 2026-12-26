@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent } from 'react'
 import type { BoardDocument } from '@/src/sync/document'
 import type { Element, NodeElement } from '@/src/sync/protocol'
 import type { Point } from './geometry'
+import { isFormat } from './richText'
 import { isElsewhere } from './shortcuts'
 import { frontZ, inOrder, nextZ } from './stacking'
 
@@ -99,12 +100,16 @@ function parse(json: string | undefined): Element[] | null {
     const elements = JSON.parse(json ?? '') as Element[]
     const nodes = new Set(elements.filter(isNode).map(({ id }) => id))
     const drawable = (element: Element) =>
-      typeof element.label === 'string' && (isNode(element) || (nodes.has(element.from) && nodes.has(element.to)))
+      typeof element.label === 'string' &&
+      isFormatted(element) &&
+      (isNode(element) || (nodes.has(element.from) && nodes.has(element.to)))
     return nodes.size > 0 && elements.every(drawable) ? elements : null
   } catch {
     return null
   }
 }
+
+const isFormatted = (element: Element) => !('format' in element) || isFormat(String(element.format))
 
 const isNode = (element: Element): element is NodeElement =>
   element.kind === 'node' && [element.x, element.y, element.w, element.h].every(Number.isFinite)

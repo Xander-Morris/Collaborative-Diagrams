@@ -14,6 +14,7 @@ import type { Change, Element as BoardElement, NodeElement, PresenceUpdate } fro
 import { ada, lin } from '../app'
 import { connector, node, remove } from '../elements'
 import { drag, letGo, moveTo, startDrag } from './mouse'
+import { retype } from '../typing'
 
 let submitted: Change[][]
 let presence: PresenceStore
@@ -81,16 +82,18 @@ function open(elements: BoardElement[], { editable = true } = {}) {
 }
 
 const pane = () => document.querySelector('.react-flow__pane')!
-const shape = (name: string) => screen.getByRole('group', { name })
+const shape = (name: string | RegExp) => screen.getByRole('group', { name })
 const shapeIds = () => [...document.querySelectorAll<HTMLElement>('.react-flow__node')].map((n) => n.dataset.id)
 const edge = (id: string) => document.querySelector(`.react-flow__edge[data-id="${id}"]`)!
-const editor = () => screen.getByRole('textbox')
+/** Not the box for the font size. */
+const typing = { name: /^(Text|Connector label)$/ }
+const editor = () => screen.getByRole('textbox', typing)
 const created = () => submitted.flat().flatMap((change) => (change.type === 'create' ? [change.element] : []))
 const position = (name: string) => shape(name).style.transform
 
 /** Types into the open editor and clicks away. */
 function write(text: string) {
-  fireEvent.change(editor(), { target: { value: text } })
+  retype(editor(), text)
   fireEvent.blur(editor())
 }
 
@@ -244,7 +247,7 @@ test('a text box left empty is removed, and one left alone is not saved again', 
 test('Escape saves the label of a shape or connector', async () => {
   open([...two, connector('ab', 'a', 'b')])
   fireEvent.doubleClick(shape('Rectangle: a'))
-  expect(editor()).toHaveValue('a')
+  expect(editor()).toHaveTextContent('a')
   await userEvent.keyboard('Start{Escape}')
   expect(submitted).toEqual([[{ type: 'update', id: 'a', props: { label: 'Start' } }]])
 
@@ -261,9 +264,9 @@ test('Enter edits the one selected element, unless the focus is on a control', (
   fireEvent.click(shape('Rectangle: a'))
   fireEvent.keyDown(screen.getByRole('button', { name: 'Elsewhere' }), { key: 'Enter' })
   fireEvent.keyDown(window, { key: 'x' })
-  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(screen.queryByRole('textbox', typing)).toBeNull()
   fireEvent.keyDown(window, { key: 'Enter' })
-  expect(editor()).toHaveValue('a')
+  expect(editor()).toHaveTextContent('a')
 })
 
 test('Delete removes the selection, and connectors go with their shapes', async () => {
@@ -303,7 +306,7 @@ test('viewers can look but not change anything', () => {
   fireEvent.doubleClick(shape('Rectangle: a'))
   fireEvent.click(shape('Rectangle: a'))
   fireEvent.keyDown(document.body, { key: 'Delete' })
-  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(screen.queryByRole('textbox', typing)).toBeNull()
   expect(submitted).toEqual([])
 })
 
@@ -379,7 +382,8 @@ function clipboard(initial: Record<string, string> = {}) {
     data,
     clipboardData: {
       setData: (type: string, value: string) => data.set(type, value),
-      getData: (type: string) => data.get(type) ?? ''
+      getData: (type: string) => data.get(type) ?? '',
+      clearData: () => data.clear()
     }
   }
 }
@@ -463,10 +467,12 @@ test('the clipboard is left alone while typing, with text selected, or with noth
   select('Rectangle: a')
   vi.spyOn(window, 'getSelection').mockReturnValueOnce({ type: 'Range' } as Selection)
   fireEvent.copy(document.body, untouched)
+  expect(untouched.data.size).toBe(0)
   fireEvent.doubleClick(shape('Rectangle: a'))
   fireEvent.copy(editor(), untouched)
   fireEvent.paste(editor(), clipboard({ 'text/plain': 'typed' }))
-  expect(untouched.data.size).toBe(0)
+  // The editor copies its own text, and not the shape.
+  expect(untouched.data.has('application/x-collaborative-diagrams')).toBe(false)
   expect(submitted).toEqual([])
 })
 
@@ -542,7 +548,217 @@ test('the bar changes connectors between solid and dashed', () => {
 test('the bar sits above the selection, or below when there is no room', () => {
   open([node('high'), node('low', { y: 300, x: 200 })])
   select('Rectangle: low')
-  expect(bar()).toHaveClass('-translate-y-full')
+  expect(bar()!.parentElement).toHaveClass('-translate-y-full')
   fireEvent.click(shape('Rectangle: high'))
-  expect(bar()).not.toHaveClass('-translate-y-full')
+  expect(bar()!.parentElement).not.toHaveClass('-translate-y-full')
+})
+
+// Formatting text.
+
+const textBar = () => screen.queryByRole('toolbar', { name: 'Text' })
+const tool = (name: string) => screen.getByRole('button', { name })
+const size = () => screen.getByRole('textbox', { name: 'Font size' })
+/** With a mouse, which leaves the focus in the text. */
+const pick = async (menu: string, option: string) => {
+  await userEvent.click(tool(menu))
+  await userEvent.click(await screen.findByRole('button', { name: option }))
+}
+const key = (name: string, init = {}) => fireEvent.keyDown(editor(), { key: name, ...init })
+const saved = () => submitted.at(-1)
+const update = (id: string, props: object) => [{ type: 'update', id, props }]
+
+test('the text tools format everything in the selected shapes', async () => {
+  open([node('a', { label: 'One' }), node('b', { x: 400, label: 'Two', format: '0-3:b' }), node('c', { label: '' })])
+  select('Rectangle')
+  expect(textBar()).toBeNull() // It has no text.
+  select('Rectangle: One', 'Rectangle: Two')
+  expect(tool('Bold')).toHaveAttribute('aria-pressed', 'false')
+  fireEvent.click(tool('Bold'))
+  expect(saved()).toEqual(update('a', { format: '0-3:b' }))
+  expect(tool('Bold')).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(tool('Bold'))
+  expect(saved()).toEqual([...update('a', { format: '' }), ...update('b', { format: '' })])
+  fireEvent.click(tool('Italic'))
+  fireEvent.click(tool('Underline'))
+  await pick('Text style', 'Heading 2')
+  await pick('Font', 'Times New Roman')
+  await pick('Text color', 'Red')
+  await pick('Highlight', 'Yellow')
+  expect(saved()).toMatchObject([{ props: { format: '0:2 0-3:i,u,f-times,c-red,h-yellow' } }, { id: 'b' }])
+  const run = screen.getByText('One')
+  expect(run).toHaveAttribute('data-color', 'red')
+  expect(run.parentElement).toHaveAttribute('data-color', 'yellow')
+  expect(run.parentElement!.style.fontFamily).toContain('Times New Roman')
+  expect(run.parentElement!.parentElement!.style.fontSize).toBe('28px')
+  const count = submitted.length
+  await pick('Highlight', 'Yellow')
+  expect(submitted).toHaveLength(count)
+})
+
+test('text that differs shows as mixed, and grows from the size it had', () => {
+  open([
+    node('a', { label: 'One', format: '0:1' }),
+    node('b', { x: 400, label: 'Two', format: '0-3:f-arial' }),
+    node('c', { x: 800, label: 'Big', format: '0-3:s-96' })
+  ])
+  select('Rectangle: One', 'Rectangle: Two', 'Rectangle: Big')
+  expect(tool('Text style')).toHaveTextContent('Mixed')
+  expect(tool('Font')).toHaveTextContent('Mixed')
+  expect(size()).toHaveValue('')
+  fireEvent.focus(size())
+  fireEvent.blur(size())
+  expect(submitted).toEqual([])
+  fireEvent.click(tool('Larger text'))
+  expect(saved()).toEqual([...update('a', { format: '0:1 0-3:s-33' }), ...update('b', { format: '0-3:f-arial,s-15' })])
+})
+
+test('a size can be typed, within limits', async () => {
+  open([node('a')])
+  select('Rectangle: a')
+  await userEvent.type(size(), '24{Enter}')
+  expect(saved()).toEqual(update('a', { format: '0-1:s-24' }))
+  await userEvent.type(size(), '500{Enter}')
+  expect(saved()).toEqual(update('a', { format: '0-1:s-96' }))
+  await userEvent.type(size(), 'big{Enter}')
+  expect(size()).toHaveValue('96')
+  expect(submitted).toHaveLength(2)
+  fireEvent.click(tool('Smaller text'))
+  expect(size()).toHaveValue('95')
+})
+
+test('a text box grows with its text, as part of the same step', () => {
+  vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(90)
+  open([node('t', { shape: 'text', h: 40 }), node('a', { x: 400, h: 40 })])
+  select('Text box: t', 'Rectangle: a')
+  fireEvent.click(tool('Bold'))
+  expect(submitted).toHaveLength(2)
+  expect(saved()).toEqual(update('t', { h: 90 }))
+})
+
+test('while typing, the tools format what is selected', async () => {
+  open([node('a', { label: 'One' })])
+  fireEvent.doubleClick(shape('Rectangle: One'))
+  expect(bar()).toBeNull()
+  await userEvent.click(tool('Bold'))
+  expect(editor()).toHaveFocus()
+  key('i', ctrl)
+  key('u', ctrl)
+  key('u', ctrl)
+  await pick('Text style', 'Heading 1')
+  expect(editor()).toHaveFocus()
+  expect(submitted).toEqual([])
+  key('Escape')
+  expect(submitted).toEqual([update('a', { label: 'One', format: '0:1 0-3:b,i' })])
+  // Taking it all away again is a change too.
+  fireEvent.doubleClick(shape('Rectangle: One'))
+  key('b', ctrl)
+  key('i', ctrl)
+  await pick('Text style', 'Normal text')
+  key('Escape')
+  expect(saved()).toEqual(update('a', { label: 'One', format: '' }))
+})
+
+test('with nothing selected, the tools are for what is typed next', async () => {
+  open([])
+  fireEvent.doubleClick(pane(), { clientX: 300, clientY: 200 })
+  expect(editor()).toHaveAttribute('data-placeholder', 'Type something')
+  await userEvent.click(tool('Larger text'))
+  await userEvent.click(tool('Bold'))
+  expect(size()).toHaveValue('15')
+  retype(editor(), 'a')
+  expect(editor()).not.toHaveAttribute('data-placeholder')
+  key('Enter')
+  await pick('Text style', 'Heading 3')
+  expect(size()).toHaveValue('24')
+  expect(tool('Bold')).toHaveAttribute('aria-pressed', 'true')
+  key('Escape')
+  expect(saved()).toMatchObject([{ props: { label: 'a\n', format: '1:3 0-1:b,s-15' } }])
+})
+
+test('blank lines can be selected on their own', () => {
+  open([node('a', { label: '\n' })])
+  fireEvent.doubleClick(shape('Rectangle:'))
+  key('a', ctrl)
+  expect(size()).toHaveValue('14')
+  fireEvent.click(tool('Bold'))
+  key('Escape')
+  expect(submitted).toEqual([])
+})
+
+test('typing goes on while the size is changed, and ends when the focus goes elsewhere', async () => {
+  open([node('a')])
+  fireEvent.doubleClick(shape('Rectangle: a'))
+  await userEvent.click(size())
+  await userEvent.keyboard('30{Enter}')
+  expect(editor()).toHaveFocus()
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  await userEvent.click(size())
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  expect(submitted).toEqual([])
+  await userEvent.keyboard('20')
+  act(() => screen.getByRole('button', { name: 'Elsewhere' }).focus())
+  await vi.waitFor(() => expect(submitted).toEqual([update('a', { label: 'a', format: '0-1:s-20' })]))
+  expect(screen.queryByRole('textbox', typing)).toBeNull()
+})
+
+test('a shape deleted by someone else while its size is typed is not saved', async () => {
+  open([node('a')])
+  fireEvent.doubleClick(shape('Rectangle: a'))
+  await userEvent.click(size())
+  fireEvent.blur(size())
+  outside.remote([remove('a')])
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  expect(textBar()).toBeNull()
+  expect(submitted).toEqual([])
+})
+
+test('the menus of the text tools work from the keyboard', async () => {
+  open([node('a')])
+  fireEvent.doubleClick(shape('Rectangle: a'))
+  act(() => tool('Font').focus())
+  await userEvent.keyboard('{Enter}')
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Geist' })).toHaveFocus())
+  await userEvent.keyboard('{Tab}{Enter}')
+  expect(editor()).toHaveFocus()
+  key('Escape')
+  expect(submitted).toEqual([update('a', { label: 'a', format: '0-1:f-arial' })])
+})
+
+test('formatted text can be copied within the editor, and nothing the server refuses gets in', () => {
+  open([node('a', { label: 'One\nTwo', format: '0:2 0-3:b,c-red,h-blue' })])
+  fireEvent.doubleClick(shape(/One\s+Two/))
+  const copied = clipboard()
+  fireEvent.copy(editor(), copied)
+  expect(copied.data.get('text/plain')).toBe('One\nTwo')
+  fireEvent.paste(editor(), copied)
+  key('Escape')
+  expect(submitted).toEqual([])
+
+  fireEvent.doubleClick(shape(/One\s+Two/))
+  const html = '<h1 data-heading="9">Any <b>old</b> <span data-style="s-900">text</span></h1><p>here</p>'
+  fireEvent.paste(editor(), clipboard({ 'text/html': html, 'text/plain': 'x' }))
+  key('Escape')
+  expect(saved()).toMatchObject([{ props: { label: 'Any old text\nhere' } }])
+  expect(JSON.stringify(saved())).not.toMatch(/900|:9/)
+})
+
+test('text stops at 500 characters', async () => {
+  open([node('a')])
+  fireEvent.doubleClick(shape('Rectangle: a'))
+  retype(editor(), 'x'.repeat(499) + '😀')
+  expect(editor().textContent).toBe('x'.repeat(499))
+  retype(editor(), 'yz\r\nq')
+  expect(editor().textContent).toBe('x'.repeat(499) + 'y')
+  key('Enter')
+  key('Escape')
+  expect(saved()).toEqual(update('a', { label: 'x'.repeat(499) + 'y' }))
+})
+
+test('shapes with a format that makes no sense are not pasted', () => {
+  open([])
+  const type = 'application/x-collaborative-diagrams'
+  fireEvent.paste(document.body, clipboard({ [type]: JSON.stringify([node('a', { format: 'nonsense' })]) }))
+  expect(submitted).toEqual([])
+  fireEvent.paste(document.body, clipboard({ [type]: JSON.stringify([node('a', { format: '0-1:b' })]) }))
+  expect(created()).toMatchObject([{ format: '0-1:b' }])
 })

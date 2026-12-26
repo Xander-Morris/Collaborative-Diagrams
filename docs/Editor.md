@@ -21,6 +21,15 @@ Double-click empty canvas to start a text box there.
 Double-click a shape or connector to edit its text, or select it and press `Enter`. Click away or press `Esc` to save.
 `Delete` or `Backspace` removes the selection. Deleting a shape also deletes its connectors.
 
+## Formatting text
+
+A bar above the text sets its style (normal or heading 1 to 6), font, size, bold, italic, underline, colour, and
+highlight. While you type, it changes the selected words, or what you type next if nothing is selected. The text style
+always applies to whole lines. When shapes are selected but not being typed in, it changes all of their text.
+
+While typing, `Ctrl+B`, `Ctrl+I`, and `Ctrl+U` make text bold, italic, and underlined, and `Ctrl+Z` undoes typing.
+Connector labels are always plain.
+
 ## Changing what is there
 
 A bar appears by whatever is selected. It changes the colour of shapes, moves them to the front or back, and makes
@@ -60,6 +69,14 @@ New elements get a `z` above everything else on the board, which puts them in fr
 Colours are stored by name. `canvas.css` gives each name a light and a dark version, so a board suits whichever theme
 the person looking at it uses.
 
+Text is stored as two properties. `label` has the words, and `format` says how they look, as a short string such as
+`0:1 0-5:b,s-24`: line 0 is a heading 1, and the first five characters are bold and 24 pixels. `richText.ts` reads and
+writes it. Keeping the words plain means that names, copying, and undo needn't know about formatting. If two people
+change the same text at once, the last one to finish wins.
+
+`RichEditor.tsx` is where text is typed. It uses [ProseMirror](https://prosemirror.net), and turns its document back into
+the two properties when typing ends. `FormattedText.tsx` draws the text the rest of the time.
+
 Undo is described in [History.md](History.md).
 
 ## Adding a shape
@@ -69,3 +86,9 @@ Undo is described in [History.md](History.md).
 2. Describe it in `frontend/src/canvas/shapes.ts`: its name, starting size, and corners, plus a path if it has curves.
    Corners must form a convex outline.
 3. Add it to `MENU_SHAPES` in the same file.
+
+## Adding a font
+
+1. Add it to `FONTS` in `frontend/src/canvas/richText.ts`.
+2. Put a free font with the same widths in `backend/src/main/resources/fonts`, in regular, bold, italic, and bold
+   italic, and add it to `FAMILIES` in `Typeface.java`. Exports use Geist for fonts they don't know.

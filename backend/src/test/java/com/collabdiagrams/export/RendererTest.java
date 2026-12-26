@@ -4,6 +4,7 @@ import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -100,6 +101,35 @@ class RendererTest {
 			assertThat(pdf.getPage(0).getMediaBox().getHeight()).isEqualTo(108);
 			assertThat(new PDFTextStripper().getText(pdf)).contains("Tom & <Jerry>", "calls", "Plain");
 		}
+	}
+
+	/** Every font and face, one to a line. */
+	private static ObjectNode formatted() {
+		return node("f", Map.of("shape", "text", "w", 300, "h", 200, "label", "Arial\nTimes\nCourier\nGeist", "format",
+				"0:2 0-5:b,f-arial,h-yellow 6-11:i,f-times,c-red 12-19:b,i,u,f-courier 20-25:u,s-24"));
+	}
+
+	@Test
+	void svgBringsOnlyTheFontsItUses() throws Exception {
+		var svg = new String(render(Format.SVG, formatted()), StandardCharsets.UTF_8);
+		assertThat(svg.split("@font-face", -1)).hasSize(5);
+		assertThat(svg).contains("font-family=\"LiberationSans, ", "font-size=\"28\" font-weight=\"bold\"",
+				"font-style=\"italic\"", "text-decoration=\"underline\"", "fill=\"#b3262b\"", "fill=\"#ffe14d\"");
+	}
+
+	@Test
+	void pdfAndPngDrawEveryFont() throws Exception {
+		try (var pdf = Loader.loadPDF(render(Format.PDF, formatted()))) {
+			assertThat(new PDFTextStripper().getText(pdf)).contains("Arial", "Times", "Courier", "Geist");
+		}
+		var image = png(formatted());
+		var colors = new HashSet<Integer>();
+		for (int x = 0; x < image.getWidth(); x++) {
+			for (int y = 0; y < image.getHeight(); y++) {
+				colors.add(image.getRGB(x, y));
+			}
+		}
+		assertThat(colors).contains(Palette.of("yellow").highlight().getRGB(), Palette.of("red").text().getRGB());
 	}
 
 	@Test

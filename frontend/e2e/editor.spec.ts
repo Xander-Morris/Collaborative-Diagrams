@@ -225,3 +225,57 @@ test('one toolbar menu replaces the other, by mouse and by keyboard', async ({ p
   await page.keyboard.press('Enter')
   await expect(items).toHaveCount(2)
 })
+
+test('selected words are formatted, and look the same after reloading', async ({ page }) => {
+  await newBoard(page)
+  await page.mouse.dblclick(500, 400)
+  await page.keyboard.type('Big plan')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('some words')
+  await page.keyboard.press('Control+Shift+ArrowLeft')
+  await page.getByRole('button', { name: 'Bold' }).click()
+  await page.getByRole('button', { name: 'Highlight' }).click()
+  await page.getByRole('button', { name: 'Yellow' }).click()
+  await page.getByRole('textbox', { name: 'Font size' }).fill('40')
+  await page.keyboard.press('Enter')
+  // Right after the focus comes back, the editor can put the cursor back where it was.
+  await expect(async () => {
+    await page.keyboard.press('Control+Home')
+    await page.waitForTimeout(100)
+    expect(await page.evaluate(() => window.getSelection()!.isCollapsed)).toBe(true)
+  }).toPass()
+  await page.getByRole('button', { name: 'Text style' }).click()
+  await page.getByRole('button', { name: 'Heading 1' }).click()
+  await page.keyboard.type('A ')
+  await page.keyboard.press('Escape')
+
+  const check = async () => {
+    await expect(page.getByText('A Big plan', { exact: true })).toHaveCSS('font-size', '32px')
+    const words = page.getByText('words', { exact: true })
+    await expect(words).toHaveCSS('font-size', '40px')
+    await expect(words).toHaveCSS('font-weight', '700')
+    await expect(words.locator('..')).toHaveCSS('background-color', /rgb\((255, 225, 77|125, 100, 0)\)/)
+    await expect(page.getByText('some words', { exact: true })).toHaveCSS('font-size', '14px')
+  }
+  await check()
+  await saved(page)
+  await page.reload()
+  await check()
+})
+
+test('formatting a whole text box makes room for it, and is undone in one step', async ({ page }) => {
+  await newBoard(page)
+  await page.mouse.dblclick(500, 400)
+  await page.keyboard.type('Several words that wrap')
+  await page.keyboard.press('Escape')
+  const box = shape(page, 'Text box: Several words that wrap')
+  const before = (await box.boundingBox())!
+  await page.getByRole('button', { name: 'Text style' }).click()
+  await page.getByRole('button', { name: 'Heading 1' }).click()
+  await expect.poll(async () => (await box.boundingBox())!.height).toBeGreaterThan(before.height + 60)
+  const text = (await box.locator('[data-text]').boundingBox())!
+  expect((await box.boundingBox())!.height).toBeCloseTo(text.height, 0)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(async () => (await box.boundingBox())!.height).toBeCloseTo(before.height, 0)
+  await saved(page)
+})

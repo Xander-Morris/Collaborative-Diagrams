@@ -8,6 +8,7 @@ import { drag, letGo, startDrag } from './canvas/mouse'
 import { connector, create, node, remove } from './elements'
 import { server as api } from './server'
 import { FakeServer, Link } from './sync/fake-server'
+import { retype } from './typing'
 
 // Whole apps side by side, each logged in as someone else, on one in-memory server. Nothing crosses between them until
 // `sync`, so tests decide exactly who has seen what when they act.
@@ -67,8 +68,8 @@ async function join(user: User, role: Role = 'editor') {
     at: (name: string) => shape(name).style.transform,
     write(name: string, text: string) {
       fireEvent.doubleClick(shape(name))
-      fireEvent.change(view.getByRole('textbox'), { target: { value: text } })
-      fireEvent.blur(view.getByRole('textbox'))
+      retype(view.getByRole('textbox', { name: 'Text' }), text)
+      fireEvent.blur(view.getByRole('textbox', { name: 'Text' }))
     },
     canvas: app.container.querySelector('.react-flow')!
   }
@@ -85,8 +86,8 @@ test('what one person draws appears for the other, and both are told it is saved
   expect(a.status()).toBe('Saved')
   fireEvent.click(a.view.getByRole('button', { name: 'Text box' }))
   fireEvent.click(a.canvas.querySelector('.react-flow__pane')!, { clientX: 300, clientY: 200 })
-  fireEvent.change(a.view.getByRole('textbox'), { target: { value: 'Hello' } })
-  fireEvent.blur(a.view.getByRole('textbox'))
+  retype(a.view.getByRole('textbox', { name: 'Text' }), 'Hello')
+  fireEvent.blur(a.view.getByRole('textbox', { name: 'Text' }))
   expect(a.status()).toBe('Saving')
   expect(b.shapes()).toEqual([])
   sync()
@@ -252,8 +253,8 @@ test('dragging a tool out of the toolbar adds it for everyone', async () => {
   vi.spyOn(document, 'elementFromPoint').mockReturnValueOnce(a.canvas)
   fireEvent.pointerUp(window, { clientX: 300, clientY: 200 })
   expect(screen.queryByTestId('tool-ghost')).toBeNull()
-  fireEvent.change(a.view.getByRole('textbox'), { target: { value: 'Dropped' } })
-  fireEvent.blur(a.view.getByRole('textbox'))
+  retype(a.view.getByRole('textbox', { name: 'Text' }), 'Dropped')
+  fireEvent.blur(a.view.getByRole('textbox', { name: 'Text' }))
   sync()
   expect(b.shapes()).toEqual(['Text box: Dropped'])
 })

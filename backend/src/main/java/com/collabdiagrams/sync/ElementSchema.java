@@ -1,5 +1,6 @@
 package com.collabdiagrams.sync;
 
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -11,7 +12,7 @@ import tools.jackson.databind.node.IntNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
-/** The properties each kind of element has. All are required, so every stored element is complete. */
+/** The properties each kind of element has. Nearly all are required, so stored elements are complete. */
 final class ElementSchema {
 
 	private static final Predicate<JsonNode> ID = matching("[A-Za-z0-9_-]{1,40}");
@@ -27,13 +28,30 @@ final class ElementSchema {
 	private static final Predicate<JsonNode> LABEL = value -> value.isString() && value.stringValue().length() <= 500
 			&& value.stringValue().indexOf('\0') < 0;
 
+	private static final String STYLE_ATTRIBUTE = "(?:[biu]|s-(?:[89]|[1-8]\\d|9[0-6])|[fch]-[a-z]{1,20})";
+
+	private static final Pattern FORMAT_TOKEN = Pattern.compile("\\d{1,3}:[1-6]|\\d{1,3}-\\d{1,3}:%s(?:,%s){0,6}"
+		.formatted(STYLE_ATTRIBUTE, STYLE_ATTRIBUTE));
+
+	/** Enough for 500 letters that all look different. */
+	private static final int MAX_FORMAT = 25_000;
+
+	/** How a label looks. {@code richText.ts} in the frontend describes it. */
+	private static final Predicate<JsonNode> FORMAT = value -> value.isString()
+			&& value.stringValue().length() <= MAX_FORMAT && (value.stringValue().isEmpty() || Arrays
+				.stream(value.stringValue().split(" ", -1))
+				.allMatch(token -> FORMAT_TOKEN.matcher(token).matches()));
+
+	/** Elements made before these properties existed don't have them. */
+	private static final Set<String> OPTIONAL = Set.of("format");
+
 	private static final Map<String, Map<String, Predicate<JsonNode>>> KINDS = Map.of(
 			"node", Map.of(
 					"shape", oneOf("service", "database", "queue", "cache", "client", "external", "group", "text",
 							"rectangle", "ellipse", "diamond", "rounded", "triangle", "parallelogram", "hexagon",
 							"sticky"),
 					"x", POSITION, "y", POSITION, "w", SIZE, "h", SIZE,
-					"label", LABEL,
+					"label", LABEL, "format", FORMAT,
 					"color", matching("[a-z]{1,20}"),
 					"z", Z),
 			"connector", Map.of(
@@ -67,13 +85,14 @@ final class ElementSchema {
 		if (!ID.test(element.path("id"))) {
 			throw OpRejected.invalid("Invalid element id");
 		}
-		if (element.size() != props.size() + 2) {
-			throw OpRejected.invalid("A " + kind + " needs exactly these properties: " + props.keySet());
+		var names = props.keySet().stream().filter(name -> !OPTIONAL.contains(name) || element.has(name)).toList();
+		if (element.size() != names.size() + 2) {
+			throw OpRejected.invalid("A " + kind + " needs exactly these properties: " + names);
 		}
 		var result = JsonNodeFactory.instance.objectNode();
 		result.set("id", element.get("id"));
 		result.set("kind", element.get("kind"));
-		props.keySet().forEach(name -> result.set(name, check(props, name, element.path(name))));
+		names.forEach(name -> result.set(name, check(props, name, element.path(name))));
 		return result;
 	}
 

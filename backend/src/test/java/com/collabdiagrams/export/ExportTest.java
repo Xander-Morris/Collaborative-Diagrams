@@ -118,7 +118,7 @@ class ExportTest extends IntegrationTest {
 
 		var svg = ada.download(export(ada, "svg") + "/file");
 		assertThat(svg.headers().firstValue("Content-Type")).contains("image/svg+xml");
-		assertThat(new String(svg.body())).contains(">Hello</text>");
+		assertThat(new String(svg.body())).contains(">Hello</tspan>");
 
 		var pdf = ada.download(export(ada, "pdf") + "/file");
 		assertThat(pdf.headers().firstValue("Content-Type")).contains("application/pdf");

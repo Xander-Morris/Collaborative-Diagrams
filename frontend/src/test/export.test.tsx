@@ -7,6 +7,7 @@ import { ada, board, openApp } from './app'
 import { node } from './elements'
 import { server as api } from './server'
 import { FakeServer, Link } from './sync/fake-server'
+import { retype } from './typing'
 
 let live: FakeServer
 /** What the server says each time the browser checks. The last one repeats. */
@@ -129,8 +130,8 @@ test('changes have to be saved first', async () => {
   await open()
   click('Export')
   fireEvent.doubleClick(screen.getByRole('group', { name: 'Rectangle: a' }))
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'New name' } })
-  fireEvent.blur(screen.getByRole('textbox'))
+  retype(screen.getByRole('textbox', { name: 'Text' }), 'New name')
+  fireEvent.blur(screen.getByRole('textbox', { name: 'Text' }))
   click('Export')
   expect(await screen.findByText('Your latest changes are still being saved.')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'PNG' })).toBeDisabled()

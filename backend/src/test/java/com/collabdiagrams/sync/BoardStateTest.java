@@ -75,6 +75,26 @@ class BoardStateTest {
 	}
 
 	@Test
+	void formatsAreOptionalAndOnlyForShapes() {
+		var formats = JSON.readTree(Path.of("../protocol/format.json").toFile());
+		for (var format : formats.findValuesAsString("format")) {
+			var state = new BoardState();
+			state.apply(state.resolve(Change.parse(JSON.valueToTree(List.of(create(with("a", "format", format)),
+					create(node("b")), update("b", "format", format))))));
+			assertThat(state.elements()).allSatisfy(
+					element -> assertThat(element.get("format").stringValue()).isEqualTo(format));
+		}
+		for (var format : formats.get("invalid")) {
+			assertInvalid(List.of(create(with("a", "format", format.stringValue()))));
+		}
+		assertInvalid(List.of(create(with("a", "format", 5))));
+		assertInvalid(List.of(create(with("a", "format", "0-5:b ".repeat(5000) + "0-5:b"))));
+		var labelled = new HashMap<>(connector("ab", "a", "b"));
+		labelled.put("format", "");
+		assertInvalid(List.of(create(node("a")), create(node("b")), create(labelled)));
+	}
+
+	@Test
 	void updatesCannotChangeIdentityOrBreakConnectors() {
 		var base = List.of(create(node("a")), create(node("b")), create(connector("ab", "a", "b")));
 		for (var change : List.of(update("a", "id", "z"), update("a", "kind", "connector"), update("a", "from", "b"),
