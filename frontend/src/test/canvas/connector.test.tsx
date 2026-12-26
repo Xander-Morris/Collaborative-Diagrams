@@ -2,8 +2,8 @@ import { render } from '@testing-library/react'
 import { ReactFlowProvider, type ConnectionLineComponentProps, type EdgeProps } from '@xyflow/react'
 import { expect, test } from 'vitest'
 import { CanvasContext } from '@/src/canvas/CanvasContext'
-import { ConnectorEdge, DraftConnector, type ConnectorEdgeType } from '@/src/canvas/Connector'
-import type { ShapeNodeType } from '@/src/canvas/ShapeNode'
+import { ConnectorEdge, DraftConnector, type ConnectorEdgeType } from '@/src/components/canvas/Connector'
+import type { ShapeNodeType } from '@/src/components/canvas/ShapeNode'
 import { connector, node } from '../elements'
 
 const on = (id: string, x: number) => ({

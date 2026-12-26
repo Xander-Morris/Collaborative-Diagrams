@@ -3,10 +3,10 @@ import { Menu } from '@base-ui/react/menu'
 import { Toolbar } from '@base-ui/react/toolbar'
 import { MousePointer2, MoveUpRight, Redo2, Shapes, StickyNote, Type, Undo2 } from 'lucide-react'
 import { cn } from '@/src/lib/utils'
-import { MENU_SHAPES, shapeInfo, shapePath, type PlaceableShape } from './shapes'
-import type { ToolbarPosition } from './toolbarPosition'
-import { dragStarter, type ToolDrag } from './toolDrag'
-import { SELECT, type DraggableTool, type Tool } from './tools'
+import { MENU_SHAPES, shapeInfo, shapePath, type PlaceableShape } from '../../canvas/shapes'
+import type { ToolbarPosition } from '../../canvas/toolbarPosition'
+import { dragStarter, type ToolDrag } from '../../canvas/toolDrag'
+import { SELECT, type DraggableTool, type Tool } from '../../canvas/tools'
 
 const PLACEMENT: Record<ToolbarPosition, string> = {
   left: 'left-3 top-1/2 -translate-y-1/2 flex-col',

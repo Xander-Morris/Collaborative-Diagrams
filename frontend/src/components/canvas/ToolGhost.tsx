@@ -2,10 +2,10 @@ import { useEffectEvent, useLayoutEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useReactFlowStoreApi, useViewport, type ReactFlowState } from '@xyflow/react'
 import { MoveUpRight } from 'lucide-react'
-import type { Point } from './geometry'
-import { shapeInfo, shapePath, type PlaceableShape } from './shapes'
-import type { ToolDrag } from './toolDrag'
-import type { DraggableTool } from './tools'
+import type { Point } from '../../canvas/geometry'
+import { shapeInfo, shapePath, type PlaceableShape } from '../../canvas/shapes'
+import type { ToolDrag } from '../../canvas/toolDrag'
+import type { DraggableTool } from '../../canvas/tools'
 
 /** `target` is what the tool was dropped on, or null when the drag was cancelled. */
 export type OnDrop = (

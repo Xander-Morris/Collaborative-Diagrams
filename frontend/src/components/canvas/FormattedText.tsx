@@ -1,4 +1,4 @@
-import { decode, lineStyle, runLook, styleCode } from './richText'
+import { decode, lineStyle, runLook, styleCode } from '../../canvas/richText'
 
 type Props = { label: string; format?: string; className?: string }
 

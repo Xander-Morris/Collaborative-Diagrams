@@ -17,8 +17,8 @@ import {
   type Part,
   type Restyle,
   type TextStyle
-} from './richText'
-import { isTextTool, type TextTools } from './textTools'
+} from '../../canvas/richText'
+import { isTextTool, type TextTools } from '../../canvas/textTools'
 
 /** The server allows this many. */
 const MAX_LENGTH = 500

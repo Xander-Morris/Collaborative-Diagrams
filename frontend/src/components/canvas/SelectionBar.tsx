@@ -6,9 +6,9 @@ import { BringToFront, CopyPlus, Minus, SendToBack, Trash2 } from 'lucide-react'
 import { cn } from '@/src/lib/utils'
 import type { BoardDocument } from '@/src/sync/document'
 import type { Change, Element, NodeElement } from '@/src/sync/protocol'
-import { COLORS } from './colors'
+import { COLORS } from '../../canvas/colors'
 import { ToolButton } from './DrawingToolbar'
-import { connectorEnds } from './geometry'
+import { connectorEnds } from '../../canvas/geometry'
 
 /** Space between the bar and the selection, which leaves the resize handles free. */
 const GAP = 16

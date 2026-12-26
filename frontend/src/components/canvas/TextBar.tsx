@@ -3,10 +3,10 @@ import { Popover } from '@base-ui/react/popover'
 import { Toolbar } from '@base-ui/react/toolbar'
 import { Ban, Baseline, Bold, ChevronDown, Highlighter, Italic, Minus, Plus, Underline } from 'lucide-react'
 import { cn } from '@/src/lib/utils'
-import { COLORS } from './colors'
+import { COLORS } from '../../canvas/colors'
 import { ToolButton } from './DrawingToolbar'
-import { FONTS, HEADING_SIZES, MAX_SIZE, MIN_SIZE, sizeOf } from './richText'
-import type { TextTools } from './textTools'
+import { FONTS, HEADING_SIZES, MAX_SIZE, MIN_SIZE, sizeOf } from '../../canvas/richText'
+import type { TextTools } from '../../canvas/textTools'
 
 const LEVELS = ['Normal text', ...HEADING_SIZES.map((_, index) => `Heading ${index + 1}`)]
 const TEXT_COLORS = COLORS.map(({ color, name }) =>

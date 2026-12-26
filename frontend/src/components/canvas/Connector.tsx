@@ -9,8 +9,8 @@ import {
 } from '@xyflow/react'
 import { cn } from '@/src/lib/utils'
 import type { ConnectorElement } from '@/src/sync/protocol'
-import { useCanvas } from './CanvasContext'
-import { arrowPaths, borderPoint, connectorEnds, type Box, type Point } from './geometry'
+import { useCanvas } from '../../canvas/CanvasContext'
+import { arrowPaths, borderPoint, connectorEnds, type Box, type Point } from '../../canvas/geometry'
 import { LabelEditor } from './LabelEditor'
 import type { ShapeNodeType } from './ShapeNode'
 

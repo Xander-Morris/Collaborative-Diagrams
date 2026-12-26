@@ -1,7 +1,7 @@
 import { Popover } from '@base-ui/react/popover'
 import { Settings } from 'lucide-react'
 import { Button } from '@/src/components/ui/button'
-import { TOOLBAR_POSITIONS, type ToolbarPosition } from './toolbarPosition'
+import { TOOLBAR_POSITIONS, type ToolbarPosition } from '../../canvas/toolbarPosition'
 
 type Props = {
   toolbarPosition: ToolbarPosition

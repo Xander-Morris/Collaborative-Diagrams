@@ -2,10 +2,10 @@ import { memo } from 'react'
 import { Handle, NodeResizer, Position, type Node, type NodeProps } from '@xyflow/react'
 import { cn } from '@/src/lib/utils'
 import type { NodeElement } from '@/src/sync/protocol'
-import { useCanvas } from './CanvasContext'
+import { useCanvas } from '../../canvas/CanvasContext'
 import { FormattedText } from './FormattedText'
 import { RichEditor } from './RichEditor'
-import { shapePath } from './shapes'
+import { shapePath } from '../../canvas/shapes'
 
 export type ShapeNodeType = Node<{ element: NodeElement }, 'shape'>
 
