@@ -6,7 +6,6 @@ import java.util.UUID;
 import com.collabdiagrams.auth.UserPrincipal;
 import com.collabdiagrams.board.BoardService;
 import com.collabdiagrams.board.Role;
-import com.collabdiagrams.web.ApiException;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -29,12 +28,12 @@ class HistoryController {
 
 	private final OperationLog log;
 
-	private final Snapshots snapshots;
+	private final BoardReader reader;
 
-	HistoryController(BoardService boards, OperationLog log, Snapshots snapshots) {
+	HistoryController(BoardService boards, OperationLog log, BoardReader reader) {
 		this.boards = boards;
 		this.log = log;
-		this.snapshots = snapshots;
+		this.reader = reader;
 	}
 
 	/** Newest first. {@code nextBefore} asks for the next page, and is null on the last one. */
@@ -62,22 +61,6 @@ class HistoryController {
 	@GetMapping("/{seq}")
 	Contents get(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID id, @PathVariable @Min(1) long seq) {
 		boards.require(id, user.id(), Role.EDITOR);
-		var snapshot = snapshots.find(id, seq);
-		var state = snapshot.map(found -> BoardState.of(found.elements())).orElseGet(BoardState::new);
-		long reached = snapshot.map(Snapshots.Snapshot::seq).orElse(0L);
-		while (reached < seq) {
-			// A part at a time, so that a long history is never in memory all at once.
-			var ops = log.between(id, reached, Math.min(seq, reached + snapshots.spacing()));
-			if (ops.isEmpty()) {
-				throw ApiException.notFound("Version not found");
-			}
-			ops.forEach(op -> state.apply(op.changes()));
-			reached = ops.getLast().seq();
-			if (ops.size() == snapshots.spacing()) {
-				// Boards from before these were kept get theirs here, so this is only slow once.
-				snapshots.save(id, reached, state.elements());
-			}
-		}
-		return new Contents(seq, List.copyOf(state.elements()));
+		return new Contents(seq, reader.elementsAt(id, seq));
 	}
 }

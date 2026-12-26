@@ -16,7 +16,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** A raw protocol client. It has no retry or optimism, so tests see exactly what the server does. */
-final class SyncClient {
+public final class SyncClient {
 
 	private static final JsonMapper JSON = JsonMapper.shared();
 
@@ -48,7 +48,7 @@ final class SyncClient {
 	}
 
 	/** Connects and says hello. The welcome message is still in the inbox. */
-	static SyncClient join(int port, TestClient user, String boardId, Long lastSeq) {
+	public static SyncClient join(int port, TestClient user, String boardId, Long lastSeq) {
 		var client = connect(port);
 		var ticket = user.post("/api/boards/" + boardId + "/ticket", null).text("ticket");
 		client.send(lastSeq == null ? Map.of("type", "hello", "ticket", ticket)
@@ -68,7 +68,7 @@ final class SyncClient {
 		send(Map.of("type", "submit", "opId", opId, "changes", changes));
 	}
 
-	UUID submit(List<Map<String, Object>> changes) {
+	public UUID submit(List<Map<String, Object>> changes) {
 		var opId = UUID.randomUUID();
 		submit(opId, changes);
 		return opId;
@@ -96,7 +96,7 @@ final class SyncClient {
 		}
 	}
 
-	JsonNode next(String type) {
+	public JsonNode next(String type) {
 		var message = next();
 		if (!message.get("type").stringValue().equals(type)) {
 			throw new AssertionError("Expected " + type + " but got " + message);
@@ -109,7 +109,7 @@ final class SyncClient {
 	}
 
 	/** Drops the connection without a goodbye, like a lost network. */
-	void drop() {
+	public void drop() {
 		socket.abort();
 	}
 

@@ -164,6 +164,20 @@ public class TestClient {
 		return send("DELETE", path, null);
 	}
 
+	/** Gets something that isn't JSON. */
+	public HttpResponse<byte[]> download(String path) {
+		try {
+			return http.send(HttpRequest.newBuilder(URI.create(baseUrl + path)).build(),
+					HttpResponse.BodyHandlers.ofByteArray());
+		}
+		catch (IOException ex) {
+			throw new UncheckedIOException(ex);
+		}
+		catch (InterruptedException ex) {
+			throw new IllegalStateException(ex);
+		}
+	}
+
 	private Response send(String method, String path, Object body) {
 		var request = HttpRequest.newBuilder(URI.create(baseUrl + path));
 		request.header("X-Forwarded-For", forwardedFor);

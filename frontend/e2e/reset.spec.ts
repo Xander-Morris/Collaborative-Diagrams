@@ -8,6 +8,8 @@ test('a forgotten password can be replaced, which logs out other browsers', asyn
   const elsewhere = await newPage(browser)
   await elsewhere.goto('/login')
   await elsewhere.getByRole('link', { name: 'Forgot your password?' }).click()
+  // The login page has an email field too, which this could otherwise fill in before the page changes.
+  await expect(elsewhere.getByText('We will email you a code')).toBeVisible()
   await elsewhere.getByLabel('Email').fill(email)
   await elsewhere.getByRole('button', { name: 'Send a code' }).click()
   // The sign-up code is in the same file until this one replaces it.

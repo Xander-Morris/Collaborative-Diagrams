@@ -1,0 +1,122 @@
+package com.collabdiagrams.export;
+
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+
+import javax.imageio.ImageIO;
+import javax.xml.parsers.DocumentBuilderFactory;
+
+import com.collabdiagrams.sync.Elements;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class RendererTest {
+
+	private static final JsonMapper JSON = JsonMapper.shared();
+
+	private static Typeface typeface;
+
+	private static Renderer renderer;
+
+	@BeforeAll
+	static void load() throws Exception {
+		typeface = new Typeface();
+		renderer = new Renderer(typeface);
+	}
+
+	private static ObjectNode node(String id, Map<String, Object> props) {
+		return JSON.<ObjectNode>valueToTree(Elements.node(id)).setAll(JSON.<ObjectNode>valueToTree(props));
+	}
+
+	private static byte[] render(Format format, ObjectNode... elements) throws Exception {
+		return renderer.render(Drawing.of(List.of(elements), typeface), format);
+	}
+
+	/** A red box and a sticky note with an arrow between them, 624 by 144 with margins. */
+	private static ObjectNode[] board() {
+		var connector = JSON.<ObjectNode>valueToTree(Elements.connector("c", "a", "b"));
+		connector.put("style", "dashed").put("label", "calls");
+		return new ObjectNode[] { node("a", Map.of("label", "Tom & <Jerry> 😀", "color", "red")),
+				node("b", Map.of("x", 400, "shape", "sticky", "color", "yellow", "label", "")), connector,
+				node("t", Map.of("shape", "text", "label", "Plain  words", "y", 40, "x", 200, "h", 40, "w", 150)) };
+	}
+
+	private static BufferedImage png(ObjectNode... elements) throws Exception {
+		return ImageIO.read(new ByteArrayInputStream(render(Format.PNG, elements)));
+	}
+
+	@Test
+	void pngIsTwiceTheSizeOnScreen() throws Exception {
+		var image = png(board());
+		assertThat(image.getWidth()).isEqualTo(1248);
+		assertThat(image.getHeight()).isEqualTo(288);
+		assertThat(new Color(image.getRGB(0, 0))).isEqualTo(Color.WHITE);
+		assertThat(new Color(image.getRGB(1247, 287))).isEqualTo(Color.WHITE);
+		assertThat(new Color(image.getRGB(100, 100))).isEqualTo(Palette.of("red").fill());
+		assertThat(new Color(image.getRGB(1000, 100))).isEqualTo(Palette.of("yellow").fill());
+	}
+
+	@Test
+	void pngOfAHugeBoardIsScaledDown() throws Exception {
+		var square = png(node("a", Map.of()), node("b", Map.of("x", 10_000, "y", 10_000)));
+		assertThat((long) square.getWidth() * square.getHeight()).isBetween(15_900_000L, 16_000_000L);
+		var strip = png(node("a", Map.of("x", -1_000_000)), node("b", Map.of("x", 1_000_000)));
+		assertThat(strip.getWidth()).isBetween(19_999, 20_000);
+		assertThat(strip.getHeight()).isEqualTo(1);
+	}
+
+	@Test
+	void svgKeepsTextAndBringsItsFont() throws Exception {
+		var file = render(Format.SVG, board());
+		var svg = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new ByteArrayInputStream(file));
+		assertThat(svg.getDocumentElement().getAttribute("viewBox")).isEqualTo("-32 -32 624 144");
+		var texts = svg.getElementsByTagName("text");
+		assertThat(texts.getLength()).isEqualTo(3);
+		assertThat(texts.item(0).getTextContent()).isEqualTo("calls");
+		assertThat(texts.item(1).getTextContent()).isEqualTo("Tom & <Jerry> 😀");
+		assertThat(texts.item(1).getAttributes().getNamedItem("text-anchor").getNodeValue()).isEqualTo("middle");
+		assertThat(texts.item(2).getTextContent()).isEqualTo("Plain  words");
+		assertThat(texts.item(2).getAttributes().getNamedItem("text-anchor")).isNull();
+		assertThat(new String(file, StandardCharsets.UTF_8)).contains("font/ttf;base64,", "stroke-dasharray=\"6 5\"",
+				"fill=\"#fde3e3\"", "fill=\"none\"", "fill-opacity=");
+	}
+
+	@Test
+	void pdfIsOnePageWithTextThatCanBeSelected() throws Exception {
+		try (var pdf = Loader.loadPDF(render(Format.PDF, board()))) {
+			assertThat(pdf.getNumberOfPages()).isEqualTo(1);
+			assertThat(pdf.getPage(0).getMediaBox().getWidth()).isEqualTo(468);
+			assertThat(pdf.getPage(0).getMediaBox().getHeight()).isEqualTo(108);
+			assertThat(new PDFTextStripper().getText(pdf)).contains("Tom & <Jerry>", "calls", "Plain");
+		}
+	}
+
+	@Test
+	void pdfOfAHugeBoardFitsTheLargestPage() throws Exception {
+		try (var pdf = Loader.loadPDF(render(Format.PDF, node("a", Map.of()), node("b", Map.of("x", 1_000_000))))) {
+			assertThat(pdf.getPage(0).getMediaBox().getWidth()).isEqualTo(14_400);
+		}
+	}
+
+	@Test
+	void aFileThatGetsTooLargeIsGivenUpOn() {
+		var output = new Renderer.LimitedOutput();
+		output.write(new byte[Renderer.MAX_BYTES - 1], 0, Renderer.MAX_BYTES - 1);
+		output.write(1);
+		assertThat(output.size()).isEqualTo(Renderer.MAX_BYTES);
+		assertThatThrownBy(() -> output.write(1)).isInstanceOf(ExportFailed.class)
+			.hasMessage("This board is too large to export");
+		assertThatThrownBy(() -> output.write(new byte[5], 0, 5)).isInstanceOf(ExportFailed.class);
+	}
+}

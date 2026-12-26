@@ -66,6 +66,8 @@ app:
   snapshot-interval: ${SNAPSHOT_INTERVAL:500}
   # How often servers with the same board open check in with each other, in case a message between them was lost.
   peer-interval: ${PEER_INTERVAL:10s}
+  # How long an export may take before its server is taken to have died, and another tries it.
+  export-lease: ${EXPORT_LEASE:5m}
   mail:
     # Mail servers usually only accept an address they know you own.
     from: ${MAIL_FROM:${MAIL_USERNAME:}}

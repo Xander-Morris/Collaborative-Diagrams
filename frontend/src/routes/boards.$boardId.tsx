@@ -13,6 +13,7 @@ import { useToolbarPosition } from '@/src/canvas/toolbarPosition'
 import type { ToolDrag } from '@/src/canvas/toolDrag'
 import { SELECT, useToolShortcuts, type Tool } from '@/src/canvas/tools'
 import { AccountMenu } from '@/src/components/AccountMenu'
+import { ExportMenu } from '@/src/components/ExportMenu'
 import { HistoryPanel } from '@/src/components/HistoryPanel'
 import { PeopleHere } from '@/src/components/PeopleHere'
 import { ShareMenu } from '@/src/components/ShareMenu'
@@ -134,6 +135,9 @@ function Editor({ boardId }: { boardId: string }) {
             </Button>
           )}
           {editable && <SettingsMenu toolbarPosition={toolbarPosition} onToolbarPositionChange={setToolbarPosition} />}
+          {status !== 'lost' && (
+            <ExportMenu boardId={boardId} unavailable={whyNotExport(viewing !== null, pending, document.size)} />
+          )}
           {status !== 'lost' && <ShareMenu board={board} />}
           <AccountMenu />
         </div>
@@ -179,6 +183,14 @@ function Editor({ boardId }: { boardId: string }) {
       </div>
     </div>
   )
+}
+
+/** The server exports what it has saved, which should be what is on the screen. */
+function whyNotExport(viewingPast: boolean, pending: number, size: number): string | null {
+  if (viewingPast) return 'Close the history to export the board as it is now.'
+  if (pending > 0) return 'Your latest changes are still being saved.'
+  if (size === 0) return 'There is nothing on this board yet.'
+  return null
 }
 
 function describe(status: SyncState['status'], pending: number): string {
