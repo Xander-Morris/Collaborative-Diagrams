@@ -9,6 +9,7 @@ accounts and sharing, [docs/Testing.md](docs/Testing.md) for the tests, and [doc
 for load test results, [docs/History.md](docs/History.md) for undo and earlier versions,
 [docs/Exports.md](docs/Exports.md) for PNG, SVG, and PDF files, [docs/Media.md](docs/Media.md) for pasted pictures and
 videos, [docs/Search.md](docs/Search.md) for search and why it can use Kafka,
+[docs/RateLimiting.md](docs/RateLimiting.md) for limits on how fast one person can go,
 [docs/Deploying.md](docs/Deploying.md) for putting it online,
 and [docs/SeveralServers.md](docs/SeveralServers.md) for running more than one backend.
 

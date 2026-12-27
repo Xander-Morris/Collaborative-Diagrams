@@ -6,6 +6,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
+import com.collabdiagrams.ratelimit.RateLimitingService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
@@ -38,18 +39,22 @@ class SyncHandler extends TextWebSocketHandler {
 
 	private final JsonMapper json;
 
+	private final RateLimitingService limits;
+
 	private final Duration helloTimeout;
 
 	@Autowired
-	SyncHandler(RoomManager rooms, Tickets tickets, Messages messages, JsonMapper json) {
-		this(rooms, tickets, messages, json, HELLO_TIMEOUT);
+	SyncHandler(RoomManager rooms, Tickets tickets, Messages messages, JsonMapper json, RateLimitingService limits) {
+		this(rooms, tickets, messages, json, limits, HELLO_TIMEOUT);
 	}
 
-	SyncHandler(RoomManager rooms, Tickets tickets, Messages messages, JsonMapper json, Duration helloTimeout) {
+	SyncHandler(RoomManager rooms, Tickets tickets, Messages messages, JsonMapper json, RateLimitingService limits,
+			Duration helloTimeout) {
 		this.rooms = rooms;
 		this.tickets = tickets;
 		this.messages = messages;
 		this.json = json;
+		this.limits = limits;
 		this.helloTimeout = helloTimeout;
 	}
 
@@ -107,6 +112,9 @@ class SyncHandler extends TextWebSocketHandler {
 	}
 
 	private void submit(Connection connection, JsonNode message) {
+		// Holds up only this connection, whose next message isn't read until this returns. Refusing the edit instead
+		// would lose it, and coming back online sends many at once.
+		limits.awaitEdit(connection.userId());
 		var opId = UUID.fromString(message.path("opId").stringValue(""));
 		try {
 			connection.room().submit(connection, opId, Change.parse(message.path("changes")));

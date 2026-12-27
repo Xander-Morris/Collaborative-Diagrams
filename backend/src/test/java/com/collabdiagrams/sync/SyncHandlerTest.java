@@ -44,7 +44,7 @@ class SyncHandlerTest {
 	@BeforeEach
 	void setUp() throws Exception {
 		tickets = new Tickets("key", Clock.systemUTC());
-		handler = new SyncHandler(rooms, tickets, new Messages(json), json, Duration.ofMillis(1));
+		handler = new SyncHandler(rooms, tickets, new Messages(json), json, null, Duration.ofMillis(1));
 		when(session.getAttributes()).thenReturn(attributes);
 		when(rooms.acquire(board))
 			.thenReturn(new Room(board, mock(BoardRepository.class), null, null, null, null, new Messages(json), null));

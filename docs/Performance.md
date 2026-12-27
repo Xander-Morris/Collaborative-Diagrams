@@ -111,6 +111,16 @@ Start the backend with `SPRING_PROFILES_ACTIVE` set to `fake-login`, and run `no
 that the script can log in. It makes an account and its own boards, and deletes the boards afterwards. Use a database you don't mind testing in, and don't run it against a
 server other people are using.
 
+The script does everything as one person, so start the backend without [rate limits](RateLimiting.md) too. Otherwise it
+measures those:
+
+```powershell
+$env:EDITS_PER_SECOND = "1000000"; $env:EDIT_BURST = "1000000"
+$env:REQUESTS_PER_SECOND = "1000000"; $env:REQUEST_BURST = "1000000"
+```
+
+Then run it:
+
 ```powershell
 $env:API_URL = "http://localhost:8081"
 node scripts/load-test.mjs cold   # opening boards, about a minute

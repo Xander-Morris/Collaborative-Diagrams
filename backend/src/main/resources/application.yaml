@@ -70,6 +70,13 @@ app:
   peer-interval: ${PEER_INTERVAL:10s}
   # How long an export may take before its server is taken to have died, and another tries it.
   export-lease: ${EXPORT_LEASE:5m}
+  # How fast one person can go, in all their tabs together. The bursts can be used at once, and then refill at the rate
+  # per second. Far above what drawing by hand needs. See docs/RateLimiting.md.
+  limits:
+    edits-per-second: ${EDITS_PER_SECOND:50}
+    edit-burst: ${EDIT_BURST:200}
+    requests-per-second: ${REQUESTS_PER_SECOND:20}
+    request-burst: ${REQUEST_BURST:500}
   # Space for pictures and videos, which are kept in the database. A full database would stop everything else too.
   media:
     per-person: ${MEDIA_PER_PERSON:100MB}
