@@ -1,15 +1,21 @@
 package com.collabdiagrams.media;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.time.Duration;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import com.collabdiagrams.auth.UserPrincipal;
 import com.collabdiagrams.board.BoardService;
 import com.collabdiagrams.board.Role;
 import com.collabdiagrams.web.ApiException;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpRange;
@@ -30,19 +36,22 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/boards/{boardId}/media")
 class MediaController {
 
-	/** The same as {@code MAX_BYTES} in the frontend. Files are held in memory while they are saved. */
-	static final int MAX_BYTES = 20 * 1024 * 1024;
-
-	/** The most of a video sent at once. Browsers ask for more as they play, so what nobody watches is never read. */
+	/**
+	 * The most of a file in memory at once, and the most of a video sent at once. Browsers ask for more as they play, so
+	 * what nobody watches is never read.
+	 */
 	static final int MAX_PART = 1024 * 1024;
 
 	private final BoardService boards;
 
 	private final MediaStore media;
 
-	MediaController(BoardService boards, MediaStore media) {
+	private final Uploads uploads;
+
+	MediaController(BoardService boards, MediaStore media, Uploads uploads) {
 		this.boards = boards;
 		this.media = media;
+		this.uploads = uploads;
 	}
 
 	record Uploaded(UUID id) {
@@ -51,16 +60,11 @@ class MediaController {
 	/** The body is the file itself. */
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
-	Uploaded upload(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID boardId, InputStream body)
-			throws IOException {
+	Uploaded upload(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID boardId,
+			HttpServletRequest request) throws IOException, InterruptedException {
 		boards.require(boardId, user.id(), Role.EDITOR);
-		var file = body.readNBytes(MAX_BYTES + 1);
-		if (file.length > MAX_BYTES) {
-			throw ApiException.badRequest("Files can be up to 20 MB");
-		}
-		var type = MediaType.of(file)
-			.orElseThrow(() -> ApiException.badRequest("Only PNG, JPEG, GIF, WebP, MP4, and WebM files work here"));
-		return new Uploaded(media.add(boardId, user.id(), type, file));
+		return new Uploaded(
+				uploads.add(boardId, user.id(), request.getContentLengthLong(), request.getInputStream()));
 	}
 
 	/** Makes a file from another board available on this one, for pasting what was copied there. */
@@ -74,7 +78,7 @@ class MediaController {
 	}
 
 	@GetMapping("/{id}")
-	ResponseEntity<byte[]> get(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID boardId,
+	ResponseEntity<?> get(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID boardId,
 			@PathVariable UUID id, @RequestHeader HttpHeaders headers) {
 		boards.require(boardId, user.id(), Role.VIEWER);
 		var info = media.find(id, boardId).orElseThrow(MediaController::notFound);
@@ -86,7 +90,7 @@ class MediaController {
 		var ranges = ranges(headers);
 		// Asking for several parts at once is rare, and answering with the whole file is allowed.
 		if (ranges.size() != 1) {
-			return response.body(media.read(id, 0, info.size()));
+			return response.contentLength(info.size()).body(new InputStreamResource(whole(id, info.size())));
 		}
 		var start = ranges.getFirst().getRangeStart(info.size());
 		if (start >= info.size()) {
@@ -99,6 +103,24 @@ class MediaController {
 			.headers(response.build().getHeaders())
 			.header(HttpHeaders.CONTENT_RANGE, "bytes %d-%d/%d".formatted(start, end, info.size()))
 			.body(media.read(id, start, end - start + 1));
+	}
+
+	/** Reads the next part only once the one before has been sent. */
+	private InputStream whole(UUID id, int size) {
+		var starts = IntStream.iterate(0, start -> start < size, start -> start + MAX_PART).iterator();
+		return new SequenceInputStream(new Enumeration<>() {
+
+			@Override
+			public boolean hasMoreElements() {
+				return starts.hasNext();
+			}
+
+			@Override
+			public InputStream nextElement() {
+				var start = starts.nextInt();
+				return new ByteArrayInputStream(media.read(id, start, Math.min(MAX_PART, size - start)));
+			}
+		});
 	}
 
 	/** A range that makes no sense counts as none. */

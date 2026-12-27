@@ -169,6 +169,17 @@ class BoardTest extends IntegrationTest {
 	}
 
 	@Test
+	void titlesNeedSomethingToShow() {
+		// Wide, unbreakable, and control characters, and one that Postgres can't store.
+		for (var title : List.of("", "\u3000", "\u00a0", "\u001f", "a\u0000b")) {
+			assertThat(owner.post("/api/boards", Map.of("title", title)).status()).isEqualTo(400);
+			assertThat(owner.patch(board, Map.of("title", title)).status()).isEqualTo(400);
+		}
+		assertThat(owner.post("/api/boards", Map.of()).status()).isEqualTo(400);
+		assertThat(owner.patch(board, Map.of("title", "\u3000 Café 🦊\t計画 ")).text("title")).isEqualTo("Café 🦊\t計画");
+	}
+
+	@Test
 	void invalidInputIsRejected() {
 		assertThat(owner.post("/api/boards", Map.of("title", " ")).status()).isEqualTo(400);
 		assertThat(owner.post("/api/boards", Map.of("title", "x".repeat(121))).status()).isEqualTo(400);

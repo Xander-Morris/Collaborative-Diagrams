@@ -36,11 +36,17 @@ class BoardController {
 		this.boards = boards;
 	}
 
-	record CreateRequest(@NotBlank @Size(max = 120) String title) {
+	/**
+	 * Something besides spaces and control characters, and nothing that Postgres can't store. Never tries a character
+	 * twice, so that long input is no slower.
+	 */
+	private static final String TITLE = "(?U)[\\s\\p{Cntrl}&&[^\\x00]]*+[^\\s\\p{Cntrl}\\p{Cs}][^\\x00\\p{Cs}]*+";
+
+	record CreateRequest(@NotNull @Pattern(regexp = TITLE) @Size(max = 120) String title) {
 	}
 
-	/** Omitted fields are unchanged. The pattern rejects blank titles while still allowing null. */
-	record UpdateRequest(@Size(max = 120) @Pattern(regexp = "(?s).*\\S.*") String title, LinkAccess linkAccess) {
+	/** Omitted fields are unchanged. */
+	record UpdateRequest(@Pattern(regexp = TITLE) @Size(max = 120) String title, LinkAccess linkAccess) {
 	}
 
 	record InviteRequest(@NotBlank @Email @Size(max = 254) String email, @NotNull Role role) {

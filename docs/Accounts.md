@@ -39,7 +39,8 @@ have the same email. This is safe only because the email is proven:
   people, who shouldn't get the previous person's boards.
 
 Each account has a number, `login_version`, that goes up whenever its logins have to end. Sessions and the tickets that
-open boards carry the number from when they were made, and a board refuses any that don't match.
+open boards carry the number from when they were made. The server refuses any that don't match, on every request and
+whenever a board is opened. The old sessions are deleted too, but a login has ended even if that fails.
 
 ## Accounts from when there were passwords
 

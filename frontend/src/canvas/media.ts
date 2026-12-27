@@ -6,7 +6,7 @@ import type { Point } from './geometry'
 
 /** The same as in `MediaType.java`. */
 const TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'video/mp4', 'video/webm']
-/** The same as in `MediaController.java`. */
+/** The same as in `Uploads.java`. */
 const MAX_BYTES = 20 * 1024 * 1024
 /** The longest side when first placed. */
 const MAX_SIDE = 480

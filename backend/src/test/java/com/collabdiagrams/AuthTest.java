@@ -259,6 +259,19 @@ class AuthTest extends IntegrationTest {
 		assertThat(ada.get("/api/me").status()).isEqualTo(401);
 	}
 
+	/** Sessions are deleted only after the number goes up, and that can fail. */
+	@Test
+	void anEarlierLoginIsRefusedEvenIfItsSessionIsStillThere() {
+		var ada = account("Ada");
+		jdbc.sql("UPDATE app_user SET login_version = login_version + 1 WHERE id = :id")
+			.param("id", UUID.fromString(ada.userId()))
+			.update();
+		assertThat(ada.get("/api/boards").status()).isEqualTo(401);
+		assertThat(ada.post("/api/boards", Map.of("title", "Plan")).status()).isEqualTo(401);
+		ada.logIn("google", FakeLogin.google(ada.email(), ada.email(), "Ada"));
+		assertThat(ada.get("/api/boards").status()).isEqualTo(200);
+	}
+
 	@Test
 	void livenessIsPublic() {
 		assertThat(anonymous().get("/actuator/health/liveness").status()).isEqualTo(200);

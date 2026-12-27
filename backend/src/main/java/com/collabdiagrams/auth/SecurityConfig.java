@@ -12,6 +12,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.CredentialsExpiredException;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
@@ -19,12 +22,16 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.web.DefaultRedirectStrategy;
 import org.springframework.security.web.RedirectStrategy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
+
+import static org.springframework.security.authorization.AuthenticatedAuthorizationManager.authenticated;
+import static org.springframework.security.authorization.AuthorizationManagers.allOf;
 
 /**
  * Logging in leaves the app: /api/auth/start/google sends the browser to Google, which sends it back to
@@ -50,11 +57,11 @@ class SecurityConfig {
 
 	@Bean
 	SecurityFilterChain apiSecurity(HttpSecurity http, SecurityContextRepository contexts, ProviderProfiles profiles,
-			OAuth2AuthorizedClientService tokens, @Value("${spring.session.timeout}") Duration remembered)
-			throws Exception {
+			OAuth2AuthorizedClientService tokens, UserRepository users,
+			@Value("${spring.session.timeout}") Duration remembered) throws Exception {
 		return http
 			.authorizeHttpRequests(requests -> requests
-				.requestMatchers("/api/**").authenticated()
+				.requestMatchers("/api/**").access(allOf(authenticated(), stillLoggedIn(users)))
 				// The frontend's own files, health checks, and /ws, where connections authenticate with a ticket in
 				// their first message.
 				.anyRequest().permitAll())
@@ -79,6 +86,21 @@ class SecurityConfig {
 			.exceptionHandling(errors -> errors
 				.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
 			.build();
+	}
+
+	/**
+	 * Refuses a login from before the account's logins were ended. Those sessions are deleted too, but only afterwards,
+	 * so this is what counts.
+	 */
+	private static AuthorizationManager<RequestAuthorizationContext> stillLoggedIn(UserRepository users) {
+		return (authentication, _) -> {
+			var principal = (UserPrincipal) authentication.get().getPrincipal();
+			if (users.loginVersion(principal.id()) != principal.loginVersion()) {
+				// Answered like any other request from someone who isn't logged in.
+				throw new CredentialsExpiredException("This login has ended");
+			}
+			return new AuthorizationDecision(true);
+		};
 	}
 
 	private static RedirectStrategy leave(SecurityContextRepository contexts) {

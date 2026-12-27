@@ -95,7 +95,7 @@ class MediaTest extends IntegrationTest {
 		var page = ada.upload(path, "<script>".getBytes(StandardCharsets.UTF_8));
 		assertThat(page.status()).isEqualTo(400);
 		assertThat(page.text("detail")).startsWith("Only PNG");
-		var large = ada.upload(path, video(MediaController.MAX_BYTES + 1));
+		var large = ada.upload(path, video(Uploads.MAX_BYTES + 1));
 		assertThat(large.status()).isEqualTo(400);
 		assertThat(large.text("detail")).isEqualTo("Files can be up to 20 MB");
 		assertThat(files()).isZero();
@@ -123,7 +123,10 @@ class MediaTest extends IntegrationTest {
 		assertThat(past.headers().firstValue("Content-Range")).contains("bytes */3000000");
 
 		for (var odd : new String[] { "bytes=0-1,5-6", "nonsense" }) {
-			assertThat(ada.download(url, odd).statusCode()).isEqualTo(200);
+			var whole = ada.download(url, odd);
+			assertThat(whole.statusCode()).isEqualTo(200);
+			assertThat(whole.headers().firstValue("Content-Length")).contains("3000000");
+			assertThat(whole.body()).isEqualTo(video);
 		}
 	}
 

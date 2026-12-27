@@ -41,6 +41,10 @@ created once that is done, so nobody sees a picture that isn't there yet.
   class that knows, so moving them to something like S3 later would change little else.
 - **Videos are sent a part at a time**, at most 1 MB. Browsers ask for more as they play, so the server never holds a whole
   video to play it. The column is stored uncompressed so that Postgres can read just that part.
+- **Other files are read a part at a time too**, so sending one never takes more than about 1 MB of memory.
+- **Uploads share a limited amount of memory**, enough for two of the largest files or many small ones. Others wait up to
+  20 seconds for room, and are then asked to try again. Files are saved one at a time, and those waiting don't hold a
+  database connection, so uploads can't stop people from drawing. `Uploads` does this.
 - **Browsers keep files for a year.** A file never changes, so there is no need to ask again.
 - **Copying to another board doesn't copy the file.** `board_media` says which boards can show it.
 - **The website is asked by the browser, never by the server.** A server that fetches any address it is given can be
