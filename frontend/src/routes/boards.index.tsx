@@ -13,6 +13,7 @@ import {
 } from '@/src/api/boards'
 import { AccountMenu } from '@/src/components/AccountMenu'
 import { ErrorNote } from '@/src/components/ErrorNote'
+import { SearchResults } from '@/src/components/SearchResults'
 import { Button } from '@/src/components/ui/button'
 import { Input } from '@/src/components/ui/input'
 
@@ -30,6 +31,8 @@ function Boards() {
   const { data, hasNextPage, isFetchingNextPage, fetchNextPage } = useSuspenseInfiniteQuery(boardListQuery)
   const create = useCreateBoard()
   const boards = data.pages.flatMap((page) => page.items)
+  const [typed, setTyped] = useState('')
+  const text = typed.trim()
 
   const createBoard = () =>
     create.mutate('Untitled board', {
@@ -51,7 +54,18 @@ function Boards() {
         </div>
       </header>
       <ErrorNote error={create.error} />
-      {boards.length === 0 ? (
+      <Input
+        type="search"
+        aria-label="Search your boards"
+        placeholder="Search titles and text"
+        maxLength={100}
+        className="mb-4"
+        value={typed}
+        onChange={(event) => setTyped(event.target.value)}
+      />
+      {text ? (
+        <SearchResults text={text} />
+      ) : boards.length === 0 ? (
         <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
           No boards yet. Create one to start drawing.
         </p>
@@ -62,7 +76,7 @@ function Boards() {
           ))}
         </ul>
       )}
-      {hasNextPage && (
+      {hasNextPage && !text && (
         <Button variant="outline" className="mt-4" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
           {isFetchingNextPage ? 'Loading' : 'Show more'}
         </Button>

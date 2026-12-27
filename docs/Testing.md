@@ -29,6 +29,9 @@ shape, delete what someone else is connecting to, lose edit access halfway, or a
 rebuilt only from the messages they received, and at the end all of them must match what a newcomer sees. `PeersTest` does the same with two
 whole servers that share only a database, and with lost messages, a crashed server, and database connections cut.
 
+**In search**, `SearchTest` repeats, drops, and shuffles the edits on their way to the index, and `KafkaSearchTest` sends
+them through a real Kafka that runs inside the test, so it needs no Docker. See [Search.md](Search.md).
+
 **In the app**, `collaboration.test.tsx` opens the whole app twice, as two people, on an in-memory server. Messages move
 only when the test says so, so it can decide exactly what each person had seen when they acted. That makes clashes
 repeatable instead of a matter of luck.
@@ -36,7 +39,7 @@ repeatable instead of a matter of luck.
 **In real browsers**, `sharing.spec.ts` and `sync.spec.ts` have two or three people draw, drag, go offline, and come
 back.
 
-**At random**, three tests make edits nobody thought of while connections drop and messages repeat, then check that
+**At random**, three tests of live editing make edits nobody thought of while connections drop and messages repeat, then check that
 everyone converges:
 
 - `SyncTest` with a plain client against the real server

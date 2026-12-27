@@ -115,12 +115,14 @@ server other people are using.
 $env:API_URL = "http://localhost:8081"
 node scripts/load-test.mjs cold   # opening boards, about a minute
 node scripts/load-test.mjs live   # many people at once
+node scripts/load-test.mjs search # how soon new text can be found, see Search.md
 ```
 
 | Setting                               | Default          | Meaning                                                                                |
 | ------------------------------------- | ---------------- | -------------------------------------------------------------------------------------- |
 | `SIZES`                               | 1000,10000,50000 | `cold`: edits in each board's history                                                  |
 | `TRIALS`                              | 9                | `cold`: times each board is opened                                                     |
+| `PEOPLE`, `SECONDS`                   | 5, 20            | `search`: people who each write on their own board and search for it, and for how long  |
 | `BOARDS`, `PEOPLE`, `RATE`, `SECONDS` | 50, 10, 2, 20    | `live`: boards, people on each, edits a second by each person, and how long to measure |
 
 One process can keep up with about 25,000 messages a second. Beyond that it measures itself, so start several at the same

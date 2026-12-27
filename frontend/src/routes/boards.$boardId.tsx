@@ -29,6 +29,8 @@ export const Route = createFileRoute('/boards/$boardId')({
   loader: async ({ context: { queryClient }, params }) => {
     await queryClient.ensureQueryData(boardQuery(params.boardId))
   },
+  // The element to show, for links from search.
+  validateSearch: ({ at }: Record<string, unknown>): { at?: string } => (typeof at === 'string' ? { at } : {}),
   component: BoardPage
 })
 
@@ -37,10 +39,11 @@ const NOBODY = new PresenceStore()
 
 function BoardPage() {
   const { boardId } = Route.useParams()
-  return <Editor key={boardId} boardId={boardId} />
+  const { at } = Route.useSearch()
+  return <Editor key={boardId} boardId={boardId} at={at} />
 }
 
-function Editor({ boardId }: { boardId: string }) {
+function Editor({ boardId, at }: { boardId: string; at?: string }) {
   const { data: board } = useSuspenseQuery(boardQuery(boardId))
   const [notice, setNotice] = useState<string | null>(null)
   const { document, status, role, pending, canUndo, canRedo, submit, undo, redo, presence, reporter } = useBoardSync(
@@ -152,6 +155,7 @@ function Editor({ boardId }: { boardId: string }) {
           <BoardCanvas
             boardId={boardId}
             document={past ?? document}
+            at={at}
             editable={drawable}
             tool={tool}
             setTool={setTool}

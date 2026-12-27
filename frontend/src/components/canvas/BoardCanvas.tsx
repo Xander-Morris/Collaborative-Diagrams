@@ -50,6 +50,8 @@ const edgeTypes = { connector: ConnectorEdge }
 type Props = {
   boardId: string
   document: BoardDocument
+  /** An element to select and bring into view once the board is there. */
+  at?: string
   editable: boolean
   tool: Tool
   setTool: (tool: Tool) => void
@@ -121,11 +123,23 @@ export function BoardCanvas(props: Props) {
   )
 }
 
-function Canvas({ boardId, document, editable, tool, setTool, drag, onDragEnd, submit, presence, reporter }: Props) {
+function Canvas({
+  boardId,
+  document,
+  at,
+  editable,
+  tool,
+  setTool,
+  drag,
+  onDragEnd,
+  submit,
+  presence,
+  reporter
+}: Props) {
   const flow = useReactFlow()
   const canvas = useRef<HTMLDivElement>(null)
   // These belong to this viewer, so they stay out of the shared document.
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set(at ? [at] : []))
   const [editing, setEditing] = useState<string | null>(null)
   /** The tools for the text being typed. */
   const [typing, setTyping] = useState<TextTools | null>(null)
@@ -185,6 +199,18 @@ function Canvas({ boardId, document, editable, tool, setTool, drag, onDragEnd, s
       else next.delete(id)
       return next
     })
+
+  /** Set once the board is there, so that later edits don't move the view back. */
+  const shown = useRef(false)
+  useEffect(() => {
+    if (!at || shown.current || document.size === 0) return
+    shown.current = true
+    const element = document.get(at)
+    // Someone may have deleted it since.
+    if (!element) return
+    const ids = element.kind === 'node' ? [at] : [element.from, element.to]
+    void flow.fitView({ nodes: ids.map((id) => ({ id })), maxZoom: 1, padding: 0.5 })
+  }, [at, document, flow])
 
   // React Flow can call this more than once between renders, so state updates build on the previous state.
   const onNodesChange = (changes: NodeChangeset<ShapeNodeType>) => {

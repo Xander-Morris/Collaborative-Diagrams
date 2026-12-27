@@ -1,0 +1,31 @@
+# Sends edits to the search index through Kafka. Without this profile they go there directly. See docs/Search.md.
+spring:
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        # Gives up after 10 seconds. SearchFeed then tries again later.
+        delivery.timeout.ms: 10000
+        request.timeout.ms: 5000
+        max.block.ms: 10000
+        # All that a board has is sent at once, so waiting for more to send with it only takes longer.
+        linger.ms: 0
+        # One edit can be larger than the usual limit of 1 MB.
+        max.request.size: ${app.search.max-message}
+    consumer:
+      group-id: board-search
+      auto-offset-reset: earliest
+      max-poll-records: 100
+      properties:
+        # Finds the topic soon if Kafka was started after the server.
+        metadata.max.age.ms: 10000
+        # Gives a crashed server's boards to another after 10 seconds instead of 45.
+        session.timeout.ms: 10000
+    listener:
+      type: batch
+      concurrency: 3
+
+app:
+  search:
+    max-message: 2097152

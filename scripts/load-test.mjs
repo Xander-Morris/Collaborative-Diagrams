@@ -1,6 +1,7 @@
 // Measures a running backend through its real protocol. Needs Node 24 or newer, and nothing installed.
 //   node scripts/load-test.mjs live   many people editing many boards at once
 //   node scripts/load-test.mjs cold   opening a board nobody has open, by length of history
+//   node scripts/load-test.mjs search how soon new text can be found
 // docs/Performance.md explains the settings and results.
 import { randomUUID } from 'node:crypto'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
@@ -225,9 +226,47 @@ async function cold() {
   return boards
 }
 
-const mode = { live, cold }[process.argv[2]]
+async function search() {
+  const people = setting('PEOPLE', 5)
+  const seconds = setting('SECONDS', 20)
+  console.log(`Writing on ${people} boards and searching for it, for ${seconds} seconds`)
+  const boards = []
+  const times = []
+  const end = performance.now() + seconds * 1000
+  const write = async () => {
+    const board = await newBoard()
+    boards.push(board)
+    let saved
+    const { socket } = await open(board, ({ type }, now) => type === 'committed' && saved(now))
+    socket.onclose = ({ code }) => {
+      throw new Error(`Closed with ${code}`)
+    }
+    const save = (changes) =>
+      new Promise((resolve) => {
+        saved = resolve
+        submit(socket, randomUUID(), changes)
+      })
+    await save([shape('text')])
+    while (performance.now() < end) {
+      const label = `w${randomUUID().replaceAll('-', '')}`
+      const start = await save([{ type: 'update', id: 'text', props: { label } }])
+      while ((await request('GET', `/api/search?q=${label}`)).items.length === 0) {
+        if (performance.now() - start > 30_000) throw new Error('Not found after 30 seconds')
+        await sleep(1)
+      }
+      times.push(performance.now() - start)
+    }
+    socket.onclose = null
+    socket.close()
+  }
+  await Promise.all(Array.from({ length: people }, write))
+  console.table({ [`${times.length} edits found after`]: percentiles(times) })
+  return boards
+}
+
+const mode = { live, cold, search }[process.argv[2]]
 if (!mode) {
-  console.error('Usage: node scripts/load-test.mjs live|cold')
+  console.error('Usage: node scripts/load-test.mjs live|cold|search')
   process.exit(1)
 }
 await signUp()

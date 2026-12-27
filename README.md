@@ -3,15 +3,16 @@
 A web app that allows you to collaborate with others on the creation of diagrams/text with any combination of shapes/text.
 This app draws inspiration from Mural. 
 
-Accounts, boards, sharing, live sync, version history, exports, and an editor with text boxes, sticky
+Accounts, boards, search, sharing, live sync, version history, exports, and an editor with text boxes, sticky
 notes, shapes, connectors, colours, copy and paste, pictures and videos, and undo work today. See [docs/Editor.md](docs/Editor.md) for how the editor works, and [docs/Accounts.md](docs/Accounts.md) for
 accounts and sharing, [docs/Testing.md](docs/Testing.md) for the tests, and [docs/Performance.md](docs/Performance.md)
 for load test results, [docs/History.md](docs/History.md) for undo and earlier versions,
 [docs/Exports.md](docs/Exports.md) for PNG, SVG, and PDF files, [docs/Media.md](docs/Media.md) for pasted pictures and
-videos, [docs/Deploying.md](docs/Deploying.md) for putting it online,
+videos, [docs/Search.md](docs/Search.md) for search and why it can use Kafka,
+[docs/Deploying.md](docs/Deploying.md) for putting it online,
 and [docs/SeveralServers.md](docs/SeveralServers.md) for running more than one backend.
 
-- `backend/`: Java 25, Spring Boot, PostgreSQL
+- `backend/`: Java 25, Spring Boot, PostgreSQL, and optionally Kafka
 - `frontend/`: TypeScript, React, Vite, Tailwind CSS, TanStack Query and Router
 - `protocol/`: conflict-rule and drawing cases that both the Java and TypeScript tests must pass
 

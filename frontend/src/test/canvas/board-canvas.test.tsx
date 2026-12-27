@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { meQuery } from '@/src/api/auth'
@@ -12,7 +12,7 @@ import { applyChanges, toDocument } from '@/src/sync/document'
 import { PresenceStore, type PresenceReporter } from '@/src/sync/presence'
 import type { Change, Element as BoardElement, NodeElement, PresenceUpdate } from '@/src/sync/protocol'
 import { ada, lin } from '../app'
-import { connector, node, remove } from '../elements'
+import { connector, create, node, remove } from '../elements'
 import { drag, letGo, moveTo, startDrag } from './mouse'
 import { retype } from '../typing'
 
@@ -38,7 +38,7 @@ beforeEach(() => {
 // After a drag, the click that would follow is swallowed until the next tick. Don't let that reach the next test.
 afterEach(() => new Promise<void>((resolve) => setTimeout(resolve)))
 
-function Board({ elements, editable }: { elements: BoardElement[]; editable: boolean }) {
+function Board({ elements, editable, at }: { elements: BoardElement[]; editable: boolean; at?: string }) {
   const [document, setDocument] = useState(() => toDocument(elements))
   const [tool, changeTool] = useState<Tool>(SELECT)
   const [dragged, changeDrag] = useState<ToolDrag | null>(null)
@@ -59,6 +59,7 @@ function Board({ elements, editable }: { elements: BoardElement[]; editable: boo
       <BoardCanvas
         boardId="b1"
         document={document}
+        at={at}
         editable={editable}
         tool={tool}
         setTool={changeTool}
@@ -72,12 +73,12 @@ function Board({ elements, editable }: { elements: BoardElement[]; editable: boo
   )
 }
 
-function open(elements: BoardElement[], { editable = true } = {}) {
+function open(elements: BoardElement[], { editable = true, at }: { editable?: boolean; at?: string } = {}) {
   const queryClient = createQueryClient()
   queryClient.setQueryData(meQuery.queryKey, ada)
   return render(
     <QueryClientProvider client={queryClient}>
-      <Board elements={elements} editable={editable} />
+      <Board elements={elements} editable={editable} at={at} />
     </QueryClientProvider>
   )
 }
@@ -109,6 +110,30 @@ test('shapes draw back to front, with ties settled the same way for everyone', (
     node('tie3', { z: 'a5' })
   ])
   expect(shapeIds()).toEqual(['back', 'tie1', 'tie2', 'tie3', 'front'])
+})
+
+test('the element a link points at is selected and brought into view, once', async () => {
+  const far = node('far', { x: 5000, y: 5000 })
+  open([], { at: 'far' })
+  const view = document.querySelector<HTMLElement>('.react-flow__viewport')!
+  const start = view.style.transform
+  outside.remote([create(node('a')), create(far)])
+  expect(shape('Rectangle: far')).toHaveClass('selected')
+  await waitFor(() => expect(view.style.transform).not.toBe(start))
+
+  fireEvent.click(pane())
+  const moved = view.style.transform
+  outside.remote([create(node('b'))])
+  expect(shape('Rectangle: far')).not.toHaveClass('selected')
+  expect(view.style.transform).toBe(moved)
+})
+
+test('a link can point at a connector, or at something that is gone', () => {
+  open([...two, connector('ab', 'a', 'b')], { at: 'ab' })
+  expect(edge('ab')).toHaveClass('selected')
+  cleanup()
+  open(two, { at: 'gone' })
+  expect(document.querySelector('.selected')).toBeNull()
 })
 
 test('shapes and connectors are named by what they are and say', () => {

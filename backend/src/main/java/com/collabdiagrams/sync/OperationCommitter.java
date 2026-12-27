@@ -8,6 +8,7 @@ import java.util.UUID;
 import com.collabdiagrams.board.BoardRepository;
 import com.collabdiagrams.board.Role;
 import com.collabdiagrams.sync.OpRejected.Reason;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -21,10 +22,14 @@ class OperationCommitter {
 
 	private final TransactionTemplate transaction;
 
-	OperationCommitter(BoardRepository boards, OperationLog log, TransactionTemplate transaction) {
+	private final ApplicationEventPublisher events;
+
+	OperationCommitter(BoardRepository boards, OperationLog log, TransactionTemplate transaction,
+			ApplicationEventPublisher events) {
 		this.boards = boards;
 		this.log = log;
 		this.transaction = transaction;
+		this.events = events;
 	}
 
 	/** A copy of the board that the committer can bring up to date. */
@@ -93,6 +98,7 @@ class OperationCommitter {
 			if (!added.isEmpty()) {
 				log.append(boardId, added);
 				boards.advanceHead(boardId, added.getLast().seq());
+				events.publishEvent(new EditsSaved(boardId));
 			}
 			return results;
 		});

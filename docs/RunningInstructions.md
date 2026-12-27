@@ -111,6 +111,28 @@ GITHUB_CLIENT_SECRET=<from GitHub>
 Environment variables with the same names win over the file, which is how to set them on a server. With neither, the
 buttons lead to an error page at Google or GitHub.
 
+### Search with Kafka
+
+Search works without Kafka. To send edits through it, as [Search.md](Search.md) describes, start Docker Desktop, and then
+Kafka:
+
+```powershell
+docker compose --profile kafka up -d kafka
+```
+
+Restart the backend from step 2 with the profile added:
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE = "fake-login,kafka"
+```
+
+Leave out `fake-login` to log in with the real Google and GitHub. If Kafka is somewhere else than `localhost:9092`, set
+`$env:KAFKA_SERVERS`. To stop it:
+
+```powershell
+docker compose --profile kafka stop kafka
+```
+
 ## Stop the app
 
 Press Ctrl+C in the backend and frontend terminals. The database keeps running until you stop it:

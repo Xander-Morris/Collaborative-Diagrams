@@ -72,6 +72,7 @@ address is allowed already. Also change the addresses at Google and GitHub.
 - **The first visit after a quiet spell is slow.** The server sleeps when nobody uses it, and has to start again.
 - **Space is limited**, and pasted files are kept in the database. `MEDIA_PER_PERSON` (100 MB) and `MEDIA_TOTAL` (500 MB)
   keep them from filling it. See [Media.md](Media.md).
+- **Kafka is off**, since it would need another server. Search works the same without it. See [Search.md](Search.md#without-kafka).
 - **Neon limits how much is read each month** as well. Browsers keep files they have seen, which helps.
 
 ## Trying the image locally
