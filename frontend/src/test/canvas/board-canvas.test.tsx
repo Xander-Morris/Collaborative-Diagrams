@@ -24,7 +24,8 @@ const outside = {
   /** Changes made by someone else. */
   remote: (_changes: Change[]) => {},
   setTool: (_tool: Tool) => {},
-  setDrag: (_drag: ToolDrag | null) => {}
+  setDrag: (_drag: ToolDrag | null) => {},
+  follow: (_userId: string) => {}
 }
 
 beforeEach(() => {
@@ -42,11 +43,13 @@ function Board({ elements, editable, at }: { elements: BoardElement[]; editable:
   const [document, setDocument] = useState(() => toDocument(elements))
   const [tool, changeTool] = useState<Tool>(SELECT)
   const [dragged, changeDrag] = useState<ToolDrag | null>(null)
+  const [following, setFollowing] = useState<string | null>(null)
   const apply = (changes: Change[]) => setDocument((current) => applyChanges(current, changes))
   useEffect(() => {
     outside.remote = (changes) => act(() => apply(changes))
     outside.setTool = (next) => act(() => changeTool(next))
     outside.setDrag = (next) => act(() => changeDrag(next))
+    outside.follow = (userId) => act(() => setFollowing(userId))
   }, [])
   const submit = useCallback((changes: Change[]) => {
     submitted.push(changes)
@@ -67,6 +70,8 @@ function Board({ elements, editable, at }: { elements: BoardElement[]; editable:
         onDragEnd={() => changeDrag(null)}
         submit={submit}
         presence={presence}
+        following={following}
+        onStopFollowing={() => setFollowing(null)}
         reporter={reporter as unknown as PresenceReporter}
       />
     </>
@@ -212,7 +217,7 @@ test('resizing is one change with the final size', () => {
 
 test('shapes move as other people drag them', () => {
   open(two)
-  const person = { connectionId: 'c1', userId: lin.id, displayName: 'Lin', color: lin.color }
+  const person = { connectionId: 'c1', userId: lin.id, displayName: 'Lin', color: lin.color, ai: false }
   act(() => {
     presence.receive({ type: 'people', people: [person] })
     presence.receive({
@@ -228,6 +233,42 @@ test('shapes move as other people drag them', () => {
   // Another tab of my own is not another person.
   act(() => presence.receive({ type: 'people', people: [{ ...person, userId: ada.id }] }))
   expect(screen.queryByTestId('cursor')).toBeNull()
+})
+
+test('the view follows an AI until this person moves it', async () => {
+  open(two)
+  const view = document.querySelector<HTMLElement>('.react-flow__viewport')!
+  const start = view.style.transform
+  // Your own AI has a pointer too, unlike your other tabs.
+  const mine = { connectionId: 'me', userId: ada.id, displayName: 'Ada', color: ada.color, ai: false }
+  const ai = { ...mine, connectionId: 'c1', displayName: "Ada's AI", ai: true }
+  const point = (x: number, y: number) =>
+    act(() => presence.receive({ type: 'presence', from: 'c1', cursor: { x, y }, drag: [] }))
+  act(() => presence.receive({ type: 'people', people: [mine, ai] }))
+  outside.follow(ada.id)
+  expect(view.style.transform).toBe(start)
+
+  point(5000, 5000)
+  expect(screen.getByTestId('cursor')).toHaveTextContent("Ada's AI")
+  await waitFor(() => expect(view.style.transform).toBe('translate(-4950px,-4950px) scale(1)'))
+  // Somebody else arriving is no reason to move.
+  act(() => presence.receive({ type: 'people', people: [ai] }))
+  point(5000, 6000)
+  await waitFor(() => expect(view.style.transform).toBe('translate(-4950px,-5950px) scale(1)'))
+
+  fireEvent.wheel(pane(), { deltaY: 100, clientX: 10, clientY: 10 })
+  const moved = view.style.transform
+  expect(moved).not.toBe('translate(-4950px,-5950px) scale(1)')
+  point(0, 0)
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  expect(view.style.transform).toBe(moved)
+})
+
+test('a group is an outline, so that the connectors inside it show', () => {
+  open([node('g', { shape: 'group' }), node('a')])
+  const outline = (name: string) => shape(name).querySelector('path')!
+  expect(outline('Shape: g')).toHaveClass('fill-none')
+  expect(outline('Rectangle: a')).not.toHaveClass('fill-none')
 })
 
 test('others learn where the pointer is, until it leaves', () => {

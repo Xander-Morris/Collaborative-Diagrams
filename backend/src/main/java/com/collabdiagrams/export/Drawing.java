@@ -168,7 +168,9 @@ record Drawing(List<Mark> marks, Rectangle2D bounds) {
 				if (isSticky) {
 					shadow(box);
 				}
-				marks.add(new Path(box.x(), box.y(), outline, colors.fill(), isSticky ? null : colors.line(), false));
+				// Connectors are behind every shape, so a filled group would hide those between the shapes in it.
+				var fill = box.shape().equals("group") ? null : colors.fill();
+				marks.add(new Path(box.x(), box.y(), outline, fill, isSticky ? null : colors.line(), false));
 			}
 
 			var label = node.get("label").stringValue();
@@ -180,7 +182,7 @@ record Drawing(List<Mark> marks, Rectangle2D bounds) {
 			var height = height(lines) + 2 * SHAPE_PADDING_Y;
 			var width = widest(lines);
 			var top = box.y() + switch (box.shape()) {
-				case "text" -> 0;
+				case "text", "group" -> 0;
 				case "triangle" -> box.h() - height;
 				default -> (box.h() - height) / 2;
 			};

@@ -23,6 +23,8 @@ export const ShapeNode = memo(function ShapeNode({
   const isText = element.shape === 'text'
   const isMedia = showsMedia(element)
   const isSticky = element.shape === 'sticky'
+  // Connectors are drawn behind every shape, so a filled group would hide those between the shapes in it.
+  const isGroup = element.shape === 'group'
   // The editor and the label share these, so text doesn't jump when typing starts.
   const text = cn(
     'w-full px-3 py-2 text-sm leading-[calc(20/14)] wrap-break-word whitespace-pre-wrap',
@@ -34,7 +36,7 @@ export const ShapeNode = memo(function ShapeNode({
       data-color={element.color}
       className={cn(
         'shape-color flex size-full justify-center text-heading',
-        isText ? 'items-start' : 'items-center',
+        isText || isGroup ? 'items-start' : 'items-center',
         element.shape === 'triangle' && 'items-end',
         isText && 'text-(--shape-text)',
         isText && selected && 'rounded-sm outline outline-brand'
@@ -45,7 +47,8 @@ export const ShapeNode = memo(function ShapeNode({
           <path
             d={shapePath(element.shape, width, height)}
             className={cn(
-              'fill-(--shape-fill) stroke-[1.5]',
+              'stroke-[1.5]',
+              isGroup ? 'fill-none' : 'fill-(--shape-fill)',
               // Sticky notes look like paper, with a shadow instead of an outline.
               isSticky && 'drop-shadow-md',
               selected ? 'stroke-brand' : isSticky ? 'stroke-none' : 'stroke-(--shape-line)'

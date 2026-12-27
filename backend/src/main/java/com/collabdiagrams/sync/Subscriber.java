@@ -19,6 +19,11 @@ interface Subscriber {
 	/** Of the login this connection was opened with. */
 	int loginVersion();
 
+	/** Whether this is an AI acting for the user. */
+	default boolean ai() {
+		return false;
+	}
+
 	/** The role announced to the client, or null before it has joined. */
 	Role role();
 

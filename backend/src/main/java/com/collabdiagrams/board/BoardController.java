@@ -36,17 +36,12 @@ class BoardController {
 		this.boards = boards;
 	}
 
-	/**
-	 * Something besides spaces and control characters, and nothing that Postgres can't store. Never tries a character
-	 * twice, so that long input is no slower.
-	 */
-	private static final String TITLE = "(?U)[\\s\\p{Cntrl}&&[^\\x00]]*+[^\\s\\p{Cntrl}\\p{Cs}][^\\x00\\p{Cs}]*+";
-
-	record CreateRequest(@NotNull @Pattern(regexp = TITLE) @Size(max = 120) String title) {
+	record CreateRequest(@NotNull @Pattern(regexp = BoardService.TITLE) @Size(max = BoardService.MAX_TITLE) String title) {
 	}
 
 	/** Omitted fields are unchanged. */
-	record UpdateRequest(@Pattern(regexp = TITLE) @Size(max = 120) String title, LinkAccess linkAccess) {
+	record UpdateRequest(@Pattern(regexp = BoardService.TITLE) @Size(max = BoardService.MAX_TITLE) String title,
+			LinkAccess linkAccess) {
 	}
 
 	record InviteRequest(@NotBlank @Email @Size(max = 254) String email, @NotNull Role role) {

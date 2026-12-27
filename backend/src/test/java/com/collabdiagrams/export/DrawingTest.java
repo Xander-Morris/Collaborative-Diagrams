@@ -228,6 +228,14 @@ class DrawingTest {
 	}
 
 	@Test
+	void groupsAreOutlinesWithTheirTitleAtTheTop() {
+		var drawing = draw(node("a", Map.of("shape", "group", "h", 400, "label", "Backend")));
+		assertThat(paths(drawing).getFirst().fill()).isNull();
+		assertThat(paths(drawing).getFirst().stroke()).isNotNull();
+		assertThat(texts(drawing).getFirst().baseline()).isLessThan(40);
+	}
+
+	@Test
 	void stickyNotesHaveAShadowInsteadOfAnOutline() {
 		var paths = paths(draw(node("a", Map.of("shape", "sticky", "color", "yellow"))));
 		assertThat(paths).allSatisfy(path -> assertThat(path.stroke()).isNull());

@@ -316,7 +316,7 @@ test('an edit to something already deleted is dropped quietly', async () => {
 
 test('pointers are sent only while connected, and people vanish with the connection', async () => {
   const server = new FakeServer()
-  const person = { displayName: 'X', color: '#000', role: 'editor' } as const
+  const person = { displayName: 'X', color: '#000', ai: false, role: 'editor' } as const
   const engines = ['ada', 'lin'].map((userId) => {
     server.members.set(userId, { ...person, userId })
     return new SyncEngine({ connect: async () => ({ ...(await server.connect()), ticket: userId }) })

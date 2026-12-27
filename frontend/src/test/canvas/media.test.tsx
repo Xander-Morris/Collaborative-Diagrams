@@ -76,6 +76,8 @@ function Board({ elements, editable }: { elements: BoardElement[]; editable: boo
       drag={null}
       onDragEnd={() => {}}
       submit={submit}
+      following={null}
+      onStopFollowing={() => {}}
       presence={new PresenceStore()}
       reporter={{ cursor: () => {}, drag: () => {} } as unknown as PresenceReporter}
     />

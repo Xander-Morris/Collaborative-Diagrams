@@ -16,6 +16,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class BoardService {
 
+	/**
+	 * Something besides spaces and control characters, and nothing that Postgres can't store. Never tries a character
+	 * twice, so that long input is no slower.
+	 */
+	public static final String TITLE = "(?U)[\\s\\p{Cntrl}&&[^\\x00]]*+[^\\s\\p{Cntrl}\\p{Cs}][^\\x00\\p{Cs}]*+";
+
+	public static final int MAX_TITLE = 120;
+
 	private final BoardRepository boards;
 
 	private final UserRepository users;

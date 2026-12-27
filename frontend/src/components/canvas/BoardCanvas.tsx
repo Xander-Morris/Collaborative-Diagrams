@@ -22,7 +22,7 @@ import {
 } from '@xyflow/react'
 import './canvas.css'
 import type { BoardDocument } from '@/src/sync/document'
-import type { PresenceReporter, PresenceStore } from '@/src/sync/presence'
+import type { Cursor, PresenceReporter, PresenceStore } from '@/src/sync/presence'
 import type { SubmitOptions } from '@/src/sync/engine'
 import type { Change, ConnectorElement, Element, NodeElement } from '@/src/sync/protocol'
 import { CanvasContext } from '../../canvas/CanvasContext'
@@ -62,6 +62,10 @@ type Props = {
   submit: (changes: Change[], options?: SubmitOptions) => void
   /** What other people are doing. */
   presence: PresenceStore
+  /** Whose AI to keep in view. */
+  following: string | null
+  /** This person moved the view themselves. */
+  onStopFollowing: () => void
   /** Tells them what this person is doing. */
   reporter: PresenceReporter
 }
@@ -134,6 +138,8 @@ function Canvas({
   onDragEnd,
   submit,
   presence,
+  following,
+  onStopFollowing,
   reporter
 }: Props) {
   const flow = useReactFlow()
@@ -211,6 +217,19 @@ function Canvas({
     const ids = element.kind === 'node' ? [at] : [element.from, element.to]
     void flow.fitView({ nodes: ids.map((id) => ({ id })), maxZoom: 1, padding: 0.5 })
   }, [at, document, flow])
+
+  useEffect(() => {
+    if (!following) return
+    let last: Cursor | undefined
+    const follow = () => {
+      const cursor = presence.getCursors().find(({ person }) => person.ai && person.userId === following)
+      if (!cursor || (cursor.x === last?.x && cursor.y === last.y)) return
+      last = cursor
+      void flow.setCenter(cursor.x, cursor.y, { zoom: flow.getZoom(), duration: 300 })
+    }
+    follow()
+    return presence.subscribe(follow)
+  }, [following, presence, flow])
 
   // React Flow can call this more than once between renders, so state updates build on the previous state.
   const onNodesChange = (changes: NodeChangeset<ShapeNodeType>) => {
@@ -517,6 +536,9 @@ function Canvas({
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onDelete={onDelete}
+        minZoom={0.1} // Large diagrams fit on the screen.
+        // Without an event, the view moved because of `setCenter` or a button.
+        onMoveStart={(event) => event && onStopFollowing()}
         onPaneClick={(event) => tool.type === 'place' && createAtClick(tool.shape, event)}
         onDoubleClick={onDoubleClick}
         onDragOver={(event) => canDrop(event) && event.preventDefault()}

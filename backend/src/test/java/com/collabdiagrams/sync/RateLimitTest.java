@@ -1,5 +1,9 @@
 package com.collabdiagrams.sync;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.UUID;
@@ -39,8 +43,9 @@ class RateLimitTest extends IntegrationTest {
 	}
 
 	@Test
-	void tooManyRequestsAreRefusedForThatPersonOnly() {
+	void tooManyRequestsAreRefusedForThatPersonOnly() throws Exception {
 		var person = account("Fast");
+		var key = person.post("/api/me/key", null).text("key");
 		var other = account("Other");
 		var response = person.get("/api/me");
 		for (var i = 0; i < 100 && response.status() == 200; i++) {
@@ -50,5 +55,14 @@ class RateLimitTest extends IntegrationTest {
 		assertThat(response.text("detail")).contains("too fast");
 		assertThat(response.headers().firstValue("Retry-After")).hasValue("1");
 		assertThat(other.get("/api/me").status()).isEqualTo(200);
+
+		// Their AI shares the limit.
+		var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
+			.header("Authorization", "Bearer " + key)
+			.POST(HttpRequest.BodyPublishers.noBody())
+			.build();
+		try (var http = HttpClient.newHttpClient()) {
+			assertThat(http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(429);
+		}
 	}
 }

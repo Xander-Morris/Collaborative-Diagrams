@@ -56,7 +56,8 @@ class Messages {
 				.put("connectionId", person.connectionId().toString())
 				.put("userId", person.userId().toString())
 				.put("displayName", person.displayName())
-				.put("color", person.color());
+				.put("color", person.color())
+				.put("ai", person.ai());
 		}
 		return json.writeValueAsString(message);
 	}

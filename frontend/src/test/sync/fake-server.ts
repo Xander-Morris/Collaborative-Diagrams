@@ -49,8 +49,8 @@ export class FakeServer {
           : { type: 'welcome', role, ops: this.log.slice(lastSeq) }
       )
       if (member) {
-        const { userId, displayName, color } = member
-        link.person = { connectionId: `c${++this.connections}`, userId, displayName, color }
+        const { userId, displayName, color, ai } = member
+        link.person = { connectionId: `c${++this.connections}`, userId, displayName, color, ai }
         this.announce()
       }
     } else if (message.type === 'presence') {

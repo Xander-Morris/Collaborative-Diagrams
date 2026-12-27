@@ -34,6 +34,8 @@ public abstract class IntegrationTest {
 		// Low, so that most tests with several edits also go through snapshots.
 		registry.add("app.snapshot-interval", () -> 5);
 		registry.add("app.peer-interval", () -> "1s");
+		registry.add("app.agent.pace", () -> "5ms");
+		registry.add("app.agent.stay", () -> "1s");
 		var url = System.getenv("TEST_DATABASE_URL");
 		if (url != null) {
 			registry.add("spring.datasource.url", () -> url);

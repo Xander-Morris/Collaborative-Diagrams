@@ -38,6 +38,15 @@ spring:
             client-secret: ${GITHUB_CLIENT_SECRET:not-set}
             scope: user:email
             redirect-uri: "{baseUrl}/api/auth/finish/{registrationId}"
+  ai:
+    mcp:
+      server:
+        name: collaborative-diagrams
+        # Nothing to remember between requests, so any server can answer them, also after a restart.
+        protocol: STATELESS
+        instructions: >-
+          Draws on shared diagram boards while people watch. Describe what is on the diagram and how it connects, and the
+          server arranges it. Start with list_boards or create_board, unless you were given a link to a board.
   mvc:
     problemdetails:
       enabled: true
@@ -70,6 +79,12 @@ app:
   peer-interval: ${PEER_INTERVAL:10s}
   # How long an export may take before its server is taken to have died, and another tries it.
   export-lease: ${EXPORT_LEASE:5m}
+  # People's AIs. See docs/AiDrawing.md.
+  agent:
+    # Between two edits, so that people can watch a diagram grow.
+    pace: ${AGENT_PACE:120ms}
+    # How long an AI is shown on a board after its last edit there.
+    stay: ${AGENT_STAY:60s}
   # How fast one person can go, in all their tabs together. The bursts can be used at once, and then refill at the rate
   # per second. Far above what drawing by hand needs. See docs/RateLimiting.md.
   limits:

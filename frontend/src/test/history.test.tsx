@@ -142,7 +142,7 @@ test('a version that cannot be loaded says why and cannot be restored', async ()
 
 test('viewers have no history', async () => {
   await open('viewer')
-  live.members.set('ticket', { userId: ada.id, displayName: 'Ada', color: ada.color, role: 'viewer' })
+  live.members.set('ticket', { userId: ada.id, displayName: 'Ada', color: ada.color, ai: false, role: 'viewer' })
   act(() => live.links[0].drop())
   act(() => void window.dispatchEvent(new Event('online')))
   await waitFor(() => expect(live.links[0]?.up).toHaveLength(1))

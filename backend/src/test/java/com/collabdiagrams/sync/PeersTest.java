@@ -225,7 +225,7 @@ class PeersTest extends IntegrationTest {
 	@Test
 	void peopleOnACrashedServerDisappear() {
 		var crashed = new Peers(jdbc, json, Duration.ofSeconds(1));
-		var ghost = new Person(UUID.randomUUID(), UUID.randomUUID(), "Ghost", "#000");
+		var ghost = new Person(UUID.randomUUID(), UUID.randomUUID(), "Ghost", "#000", false);
 		crashed.publish(new PeerMessage.People(UUID.fromString(board), crashed.server(), List.of(ghost), 0, false));
 		awaitPeople(ada, "Lin", "Ghost");
 		// It never says goodbye.

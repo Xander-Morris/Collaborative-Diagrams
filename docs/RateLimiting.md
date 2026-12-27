@@ -1,7 +1,7 @@
 # Rate limiting
 
 One person can't flood the server, whether through a bug, a script, or on purpose. Each person has two limits, which all
-their tabs share:
+their tabs and their [AI](AiDrawing.md) share:
 
 | What         | At once | Then, each second | Past that                                    |
 | ------------ | ------- | ----------------- | -------------------------------------------- |

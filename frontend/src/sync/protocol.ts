@@ -67,8 +67,8 @@ export type Frame = { id: string; x: number; y: number; w: number; h: number }
 /** What someone is doing at this moment. Each one replaces the last, and none are saved. */
 export type PresenceUpdate = { cursor: { x: number; y: number } | null; drag: Frame[] }
 
-/** Someone else with the board open. Two tabs count as two connections. */
-export type Person = { connectionId: string; userId: string; displayName: string; color: string }
+/** Someone else with the board open. Two tabs count as two connections, and so does an AI acting for its owner. */
+export type Person = { connectionId: string; userId: string; displayName: string; color: string; ai: boolean }
 
 /**
  * - invalid: breaks the protocol, so it is a bug in this client

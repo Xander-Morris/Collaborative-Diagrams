@@ -20,6 +20,14 @@ public class BoardReader {
 		this.snapshots = snapshots;
 	}
 
+	/** Everything on the board now. */
+	public List<ObjectNode> elements(UUID boardId) {
+		var snapshot = snapshots.find(boardId);
+		var state = snapshot.map(found -> BoardState.of(found.elements())).orElseGet(BoardState::new);
+		log.after(boardId, snapshot.map(Snapshots.Snapshot::seq).orElse(0L)).forEach(op -> state.apply(op.changes()));
+		return List.copyOf(state.elements());
+	}
+
 	/** Everything on the board right after an operation. */
 	public List<ObjectNode> elementsAt(UUID boardId, long seq) {
 		var snapshot = snapshots.find(boardId, seq);

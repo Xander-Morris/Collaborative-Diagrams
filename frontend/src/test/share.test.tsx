@@ -124,14 +124,40 @@ test('the header shows each other person once, and counts a crowd', () => {
     act(() =>
       presence.receive({
         type: 'people',
-        people: names.map((name, i) => ({ connectionId: `c${i}`, userId: name, displayName: name, color: '#000' }))
+        people: names.map((name, i) => ({
+          connectionId: `c${i}`,
+          userId: name,
+          displayName: name,
+          color: '#000',
+          ai: false
+        }))
       })
     )
-  show(<PeopleHere presence={presence} />)
+  show(<PeopleHere presence={presence} following={null} onFollow={() => {}} />)
   expect(screen.queryByRole('list')).toBeNull()
   people('Lin', 'Lin', ada.id)
   expect(screen.getAllByRole('listitem')).toHaveLength(1)
   people('A', 'B', 'C', 'D', 'E', 'F')
   expect(screen.getAllByRole('listitem')).toHaveLength(5)
   expect(screen.getByText('+2')).toHaveAttribute('title', 'E, F')
+})
+
+test('an AI can be followed, including your own', async () => {
+  const presence = new PresenceStore()
+  const onFollow = vi.fn()
+  const mine = { userId: ada.id, displayName: "Ada's AI", color: '#000', ai: true }
+  presence.receive({
+    type: 'people',
+    people: [
+      { ...mine, connectionId: 'c1' },
+      { ...mine, connectionId: 'c2' }
+    ]
+  })
+  const view = show(<PeopleHere presence={presence} following={null} onFollow={onFollow} />)
+  await userEvent.click(screen.getByRole('button', { name: "Follow Ada's AI", pressed: false }))
+  expect(onFollow).toHaveBeenLastCalledWith(ada.id)
+  view.unmount()
+  show(<PeopleHere presence={presence} following={ada.id} onFollow={onFollow} />)
+  await userEvent.click(screen.getByRole('button', { name: "Follow Ada's AI", pressed: true }))
+  expect(onFollow).toHaveBeenLastCalledWith(null)
 })

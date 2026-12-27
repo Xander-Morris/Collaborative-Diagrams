@@ -5,7 +5,7 @@ import type { PresenceUpdate } from '@/src/sync/protocol'
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
 
-const lin = { connectionId: 'c1', userId: 'u1', displayName: 'Lin', color: '#30a46c' }
+const lin = { connectionId: 'c1', userId: 'u1', displayName: 'Lin', color: '#30a46c', ai: false }
 const frame = { id: 'n', x: 1, y: 2, w: 30, h: 40 }
 
 test('someone who leaves takes their pointer and drag with them', () => {

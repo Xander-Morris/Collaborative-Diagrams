@@ -22,6 +22,8 @@ export default defineConfig({
     proxy: {
       // Keeping this address, not the backend's, is what brings people back here after logging in.
       '/api': { target: process.env.API_URL ?? 'http://localhost:8080', changeOrigin: false },
+      // For people's AIs.
+      '/mcp': { target: process.env.API_URL ?? 'http://localhost:8080', changeOrigin: false },
       '/ws': { target: process.env.API_URL ?? 'http://localhost:8080', ws: true }
     }
   }

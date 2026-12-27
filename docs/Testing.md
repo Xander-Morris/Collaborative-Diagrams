@@ -29,6 +29,9 @@ shape, delete what someone else is connecting to, lose edit access halfway, or a
 rebuilt only from the messages they received, and at the end all of them must match what a newcomer sees. `PeersTest` does the same with two
 whole servers that share only a database, and with lost messages, a crashed server, and database connections cut.
 
+**With an AI**, `BoardToolsTest` connects a real MCP client to the real server, and `ai.spec.ts` watches its diagram grow in
+a real browser. `ArrangerTest` lays out random diagrams and checks that nothing overlaps.
+
 **In search**, `SearchTest` repeats, drops, and shuffles the edits on their way to the index, and `KafkaSearchTest` sends
 them through a real Kafka that runs inside the test, so it needs no Docker. See [Search.md](Search.md).
 

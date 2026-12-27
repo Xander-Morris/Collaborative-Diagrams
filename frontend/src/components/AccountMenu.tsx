@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { useDeleteAccount, useLogOut, useMe } from '@/src/api/auth'
+import { cn } from '@/src/lib/utils'
 import { Avatar } from './Avatar'
+import { ConnectAi } from './ConnectAi'
 import { ErrorNote } from './ErrorNote'
 import { Button } from './ui/button'
 
@@ -9,9 +11,9 @@ import { Button } from './ui/button'
 export function AccountMenu() {
   const me = useMe()
   const logOut = useLogOut()
-  const [deleting, setDeleting] = useState(false)
+  const [page, setPage] = useState<'menu' | 'ai' | 'delete'>('menu')
   return (
-    <Popover.Root onOpenChange={() => setDeleting(false)}>
+    <Popover.Root onOpenChange={() => setPage('menu')}>
       <Popover.Trigger
         aria-label="Account"
         title={me.displayName}
@@ -21,24 +23,32 @@ export function AccountMenu() {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="end" sideOffset={8} className="z-20">
-          <Popover.Popup className="w-60 rounded-xl border bg-popover p-4 text-sm shadow-md outline-none">
+          <Popover.Popup
+            className={cn(
+              'max-w-[calc(100vw-1rem)] rounded-xl border bg-popover p-4 text-sm shadow-md outline-none',
+              page === 'ai' ? 'w-96' : 'w-60'
+            )}
+          >
             <Popover.Title className="truncate font-medium text-heading">{me.displayName}</Popover.Title>
             <p className="truncate text-muted-foreground">{me.email}</p>
-            {deleting ? (
-              <DeleteAccount onCancel={() => setDeleting(false)} />
-            ) : (
+            {page === 'delete' && <DeleteAccount onCancel={() => setPage('menu')} />}
+            {page === 'ai' && <ConnectAi onBack={() => setPage('menu')} />}
+            {page === 'menu' && (
               <>
+                <Button variant="outline" size="sm" className="mt-3 w-full" onClick={() => setPage('ai')}>
+                  Connect an AI
+                </Button>
                 <Button
                   variant="outline"
                   size="sm"
-                  className="mt-3 w-full"
+                  className="mt-1 w-full"
                   disabled={logOut.isPending}
                   onClick={() => logOut.mutate()}
                 >
                   Log out
                 </Button>
                 <ErrorNote error={logOut.error} />
-                <Button variant="ghost" size="sm" className="mt-1 w-full" onClick={() => setDeleting(true)}>
+                <Button variant="ghost" size="sm" className="mt-1 w-full" onClick={() => setPage('delete')}>
                   Delete account
                 </Button>
               </>

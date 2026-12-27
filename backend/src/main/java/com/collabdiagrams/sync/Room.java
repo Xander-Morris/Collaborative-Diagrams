@@ -123,8 +123,9 @@ final class Room implements OperationCommitter.Replica {
 		else {
 			subscriber.send(messages.welcomeNew(role, seq, state));
 		}
-		subscribers.put(subscriber, new Person(UUID.randomUUID(), subscriber.userId(), user.get().displayName(),
-				user.get().color()));
+		var name = user.get().displayName() + (subscriber.ai() ? "'s AI" : "");
+		subscribers.put(subscriber, new Person(UUID.randomUUID(), subscriber.userId(), name, user.get().color(),
+				subscriber.ai()));
 		announcePeople();
 		// The first person here has yet to learn who is on other servers.
 		publishPeople(subscribers.size() == 1);

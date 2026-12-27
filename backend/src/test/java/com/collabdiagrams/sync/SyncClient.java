@@ -79,7 +79,7 @@ public final class SyncClient {
 	}
 
 	/** The next {@code people} or {@code presence} message. */
-	JsonNode nextPresence() {
+	public JsonNode nextPresence() {
 		return next(presence);
 	}
 

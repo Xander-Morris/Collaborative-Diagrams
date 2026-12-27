@@ -3,7 +3,7 @@ import { useViewport, ViewportPortal } from '@xyflow/react'
 import { useMe } from '@/src/api/auth'
 import type { PresenceStore } from '@/src/sync/presence'
 
-/** Other people's pointers. They stay the same size at any zoom. */
+/** The pointers of other people, and of everyone's AI. They stay the same size at any zoom. */
 export function Cursors({ presence }: { presence: PresenceStore }) {
   const me = useMe()
   const cursors = useSyncExternalStore(presence.subscribe, presence.getCursors)
@@ -11,7 +11,7 @@ export function Cursors({ presence }: { presence: PresenceStore }) {
   return (
     <ViewportPortal>
       {cursors
-        .filter(({ person }) => person.userId !== me.id)
+        .filter(({ person }) => person.ai || person.userId !== me.id)
         .map(({ person, x, y }) => (
           <div
             key={person.connectionId}

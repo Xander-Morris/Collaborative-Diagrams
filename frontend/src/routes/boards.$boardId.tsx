@@ -62,6 +62,9 @@ function Editor({ boardId, at }: { boardId: string; at?: string }) {
   const [chosenTool, setTool] = useState<Tool>(SELECT)
   const [drag, setDrag] = useState<ToolDrag | null>(null)
 
+  /** Whose AI the view is following. */
+  const [following, setFollowing] = useState<string | null>(null)
+
   const [historyOpen, setHistoryOpen] = useState(false)
   /** The version on the canvas in place of the live board. */
   const [chosenVersion, setChosenVersion] = useState<number | null>(null)
@@ -124,7 +127,7 @@ function Editor({ boardId, at }: { boardId: string; at?: string }) {
           {describe(status, pending)}
         </p>
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          <PeopleHere presence={presence} />
+          <PeopleHere presence={presence} following={following} onFollow={setFollowing} />
           {editable && (
             <Button
               variant="ghost"
@@ -163,6 +166,8 @@ function Editor({ boardId, at }: { boardId: string; at?: string }) {
             onDragEnd={() => setDrag(null)}
             submit={edit}
             presence={past ? NOBODY : presence}
+            following={following}
+            onStopFollowing={() => setFollowing(null)}
             reporter={reporter}
           />
           {drawable && (

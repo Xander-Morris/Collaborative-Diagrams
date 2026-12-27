@@ -49,7 +49,7 @@ const sync = () => act(() => board1.flush())
 
 async function join(user: User, role: Role = 'editor') {
   connecting = user
-  board1.members.set(user.id, { userId: user.id, displayName: user.displayName, color: user.color, role })
+  board1.members.set(user.id, { userId: user.id, displayName: user.displayName, color: user.color, ai: false, role })
   const app = openApp('/', user)
   app.queryClient.setQueryData(boardKeys.detail('b1'), board('b1', 'Plan', role))
   const connections = board1.links.length
@@ -125,6 +125,17 @@ test('people see each other arrive, point, drag, and leave', async () => {
   sync()
   expect(a.view.queryByRole('list', { name: 'Also here' })).toBeNull()
   expect(a.view.queryByTestId('cursor')).toBeNull()
+})
+
+test('someone follows their AI until they move the view themselves', async () => {
+  const a = await join(ada)
+  const ai = { connectionId: 'ai', userId: ada.id, displayName: "Ada's AI", color: ada.color, ai: true }
+  act(() => a.link().reply({ type: 'people', people: [ai] }))
+  sync()
+  fireEvent.click(a.view.getByRole('button', { name: "Follow Ada's AI" }))
+  expect(a.view.getByRole('button', { name: "Follow Ada's AI", pressed: true })).toBeInTheDocument()
+  fireEvent.wheel(a.canvas.querySelector('.react-flow__pane')!, { deltaY: 100 })
+  expect(a.view.getByRole('button', { name: "Follow Ada's AI", pressed: false })).toBeInTheDocument()
 })
 
 test('moving a shape while someone renames it keeps both changes', async () => {
