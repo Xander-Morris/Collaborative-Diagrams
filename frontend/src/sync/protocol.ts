@@ -91,6 +91,8 @@ export type ServerMessage =
   | { type: 'rejected'; opId: string; reason: RejectionReason; message: string }
   | { type: 'people'; people: Person[] }
   | ({ type: 'presence'; from: string } & PresenceUpdate)
+  /** The board's title, description, or sharing changed. The API has what they are now. */
+  | { type: 'details' }
   | { type: 'pong' }
 
 /** Close code meaning the board doesn't exist for this user, so reconnecting is pointless. */

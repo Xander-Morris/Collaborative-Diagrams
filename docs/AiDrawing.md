@@ -44,6 +44,10 @@ shape while the AI is connecting to it, the AI is told, and can read the board a
 with the font the canvas uses, then has the [Eclipse Layout Kernel](https://eclipse.dev/elk/) place everything in layers.
 A new diagram goes beside or below what is already on the board.
 
+**It can add to a group that is already there**, such as when you ask it to go deeper into one part. The group grows into
+free space if there is some. If not, `agent/Placement` moves whatever is in the way over by as much as the group grows, so
+nothing ends up overlapping. The AI is told how many shapes moved.
+
 **A mistake draws nothing.** The whole diagram is checked first, and the AI is told what to fix. After that, each shape is
 its own edit, 120 ms apart, which is what makes it possible to watch.
 
@@ -61,6 +65,7 @@ nobody access.
 
 ## Limits
 
+- If two groups already partly overlap, adding to one can leave the new shapes under the other.
 - Moving a group doesn't move the shapes inside it. Select them together to move them.
 - Two arrows between the same two shapes cover each other, because connectors are straight lines.
 - If access is lost partway, or the server restarts, what was drawn so far stays.

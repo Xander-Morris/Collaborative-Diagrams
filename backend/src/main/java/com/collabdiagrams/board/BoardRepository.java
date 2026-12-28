@@ -14,7 +14,7 @@ import org.springframework.stereotype.Repository;
 public class BoardRepository {
 
 	private static final String COLUMNS = """
-			b.id, b.title, b.link_access, b.created_at, b.updated_at, m.role
+			b.id, b.title, b.description, b.link_access, b.created_at, b.updated_at, m.role
 			""";
 
 	private final JdbcClient jdbc;
@@ -52,10 +52,14 @@ public class BoardRepository {
 		return query.query(BoardRepository::board).list();
 	}
 
-	void update(UUID id, String title, LinkAccess linkAccess) {
-		jdbc.sql("UPDATE board SET title = :title, link_access = :access, updated_at = now() WHERE id = :id")
+	void update(UUID id, String title, String description, LinkAccess linkAccess) {
+		jdbc.sql("""
+				UPDATE board SET title = :title, description = :description, link_access = :access, updated_at = now()
+				WHERE id = :id
+				""")
 			.param("id", id)
 			.param("title", title)
+			.param("description", description)
 			.param("access", linkAccess.value())
 			.update();
 	}
@@ -145,7 +149,8 @@ public class BoardRepository {
 		var memberRole = rs.getString("role") == null ? null : Role.of(rs.getString("role"));
 		// Whichever is stronger: a viewer opening an editor link can edit.
 		var role = access.role().filter(r -> memberRole == null || r.atLeast(memberRole)).orElse(memberRole);
-		return new Board(rs.getObject("id", UUID.class), rs.getString("title"), access, role,
-				rs.getObject("created_at", OffsetDateTime.class), rs.getObject("updated_at", OffsetDateTime.class));
+		return new Board(rs.getObject("id", UUID.class), rs.getString("title"), rs.getString("description"),
+				access, role, rs.getObject("created_at", OffsetDateTime.class),
+				rs.getObject("updated_at", OffsetDateTime.class));
 	}
 }

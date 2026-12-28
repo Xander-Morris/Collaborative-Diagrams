@@ -27,6 +27,8 @@ public final class SyncClient {
 	/** Who is here and what they are doing. Separate, so tests about operations needn't expect it. */
 	private final LinkedBlockingQueue<JsonNode> presence = new LinkedBlockingQueue<>();
 
+	private final LinkedBlockingQueue<JsonNode> details = new LinkedBlockingQueue<>();
+
 	private final CompletableFuture<Integer> closed = new CompletableFuture<>();
 
 	private final WebSocket socket;
@@ -83,6 +85,11 @@ public final class SyncClient {
 		return next(presence);
 	}
 
+	/** Waits to hear that the board's title, description, or sharing changed. */
+	void awaitDetails() {
+		next(details);
+	}
+
 	private JsonNode next(LinkedBlockingQueue<JsonNode> queue) {
 		try {
 			var message = queue.poll(10, TimeUnit.SECONDS);
@@ -123,7 +130,11 @@ public final class SyncClient {
 			if (last) {
 				var message = JSON.readTree(partial.toString());
 				var type = message.get("type").stringValue();
-				(type.equals("people") || type.equals("presence") ? presence : inbox).add(message);
+				(switch (type) {
+					case "people", "presence" -> presence;
+					case "details" -> details;
+					default -> inbox;
+				}).add(message);
 				partial.setLength(0);
 			}
 			webSocket.request(1);

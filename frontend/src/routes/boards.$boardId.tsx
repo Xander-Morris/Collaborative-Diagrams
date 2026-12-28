@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { skipToken, useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { skipToken, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowLeft, History } from 'lucide-react'
 import { requireUser } from '@/src/api/auth'
-import { boardQuery, useJoinBoard } from '@/src/api/boards'
+import { boardKeys, boardQuery, useJoinBoard, useUpdateBoard } from '@/src/api/boards'
 import { versionQuery } from '@/src/api/history'
 import { BoardCanvas } from '@/src/components/canvas/BoardCanvas'
 import { DrawingToolbar } from '@/src/components/canvas/DrawingToolbar'
@@ -13,6 +13,9 @@ import { useToolbarPosition } from '@/src/canvas/toolbarPosition'
 import type { ToolDrag } from '@/src/canvas/toolDrag'
 import { SELECT, useToolShortcuts, type Tool } from '@/src/canvas/tools'
 import { AccountMenu } from '@/src/components/AccountMenu'
+import { BoardTitle } from '@/src/components/BoardTitle'
+import { DetailsMenu } from '@/src/components/DetailsMenu'
+import { ErrorNote } from '@/src/components/ErrorNote'
 import { ExportMenu } from '@/src/components/ExportMenu'
 import { HistoryPanel } from '@/src/components/HistoryPanel'
 import { PeopleHere } from '@/src/components/PeopleHere'
@@ -45,14 +48,17 @@ function BoardPage() {
 
 function Editor({ boardId, at }: { boardId: string; at?: string }) {
   const { data: board } = useSuspenseQuery(boardQuery(boardId))
+  const queryClient = useQueryClient()
   const [notice, setNotice] = useState<string | null>(null)
   const { document, status, role, pending, canUndo, canRedo, submit, undo, redo, presence, reporter } = useBoardSync(
     boardId,
-    (_reason, message) => setNotice(message)
+    (_reason, message) => setNotice(message),
+    () => void queryClient.invalidateQueries({ queryKey: boardKeys.detail(boardId) })
   )
   const editable = (role ?? board.role) !== 'viewer' && status !== 'lost' && status !== 'logged-out'
 
   const isOwner = board.role === 'owner'
+  const rename = useUpdateBoard()
   const { mutate: join } = useJoinBoard()
   useEffect(() => {
     if (!isOwner) join(boardId)
@@ -122,8 +128,13 @@ function Editor({ boardId, at }: { boardId: string; at?: string }) {
         <Link to="/boards" aria-label="Your boards" className="text-muted-foreground hover:text-heading">
           <ArrowLeft className="size-4" />
         </Link>
-        <h1 className="truncate font-medium">{board.title}</h1>
-        <p role="status" className="text-sm text-muted-foreground">
+        <BoardTitle
+          title={board.title}
+          editable={editable}
+          onRename={(title) => rename.mutate({ id: boardId, title })}
+        />
+        {status !== 'lost' && <DetailsMenu board={board} editable={editable} />}
+        <p role="status" className="shrink-0 text-sm text-muted-foreground">
           {describe(status, pending)}
         </p>
         <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -148,6 +159,11 @@ function Editor({ boardId, at }: { boardId: string; at?: string }) {
           <AccountMenu />
         </div>
       </header>
+      {rename.error && (
+        <div className="border-b bg-card px-4">
+          <ErrorNote error={rename.error} />
+        </div>
+      )}
       {notice && (
         <p role="alert" className="border-b bg-card px-4 py-2 text-sm text-destructive">
           Your last change was undone. {notice}.

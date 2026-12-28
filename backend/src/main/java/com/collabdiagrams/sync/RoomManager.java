@@ -114,4 +114,9 @@ class RoomManager {
 	void onAccessChanged(BoardService.AccessChanged event) {
 		with(event.boardId(), Room::recheckAccess);
 	}
+
+	@TransactionalEventListener
+	void onDetailsChanged(BoardService.DetailsChanged event) {
+		with(event.boardId(), Room::announceDetails);
+	}
 }

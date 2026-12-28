@@ -1,5 +1,6 @@
 package com.collabdiagrams.agent;
 
+import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -217,6 +218,45 @@ class BoardToolsTest extends IntegrationTest {
 				.contains(mistake.reason());
 		}
 		assertThat(read().get("shapes").size()).isEqualTo(2);
+	}
+
+	@Test
+	void aGroupOnTheBoardTakesMoreShapes() {
+		ai.use("draw_diagram",
+				Map.of("board", board, "groups", List.of(shape("g"), shape("h")), "shapes",
+						List.of(with(shape("a"), "group", "g"), with(shape("b"), "group", "h")), "connections",
+						List.of(connection("a", "b"))));
+		var before = find("g");
+		var done = ai.use("draw_diagram",
+				Map.of("board", board, "groups", List.of(shape("i")), "shapes",
+						List.of(with(shape("c"), "group", "g"), with(shape("d"), "group", "g"), with(shape("e"), "group", "h"),
+								with(shape("f"), "group", "i"), shape("alone")),
+						"connections", List.of(connection("c", "d"), connection("a", "c"), connection("e", "alone"))));
+		assertThat(done.get("result").stringValue()).startsWith("Drew 5 shapes and 3 connections");
+		assertThat(area("g").getHeight() * area("g").getWidth())
+			.isGreaterThan(before.get("h").doubleValue() * before.get("w").doubleValue());
+		assertThat(List.of("a", "c", "d")).allMatch(id -> area("g").contains(area(id)));
+		assertThat(List.of("b", "e")).allMatch(id -> area("h").contains(area(id)));
+		assertThat(area("i").contains(area("f"))).isTrue();
+		assertThat(List.of(area("h"), area("i"), area("alone"))).noneMatch(area("g")::intersects);
+		assertThat(area("h").intersects(area("i"))).isFalse();
+
+		// Only into groups, and it says when something else had to move.
+		ai.draw(board, List.of(shape("wall")), List.of());
+		var g = area("g");
+		change(Map.of("id", "wall", "x", g.getX(), "y", g.getMaxY() + 30, "w", 3000));
+		change(Map.of("id", "alone", "x", g.getMaxX() + 30, "y", g.getY(), "h", 3000));
+		var crowded = ai.use("draw_diagram", Map.of("board", board, "shapes", List.of(with(shape("z"), "group", "g"))));
+		assertThat(crowded.get("result").stringValue()).contains("others to make room");
+		assertThat(ai.refused("draw_diagram",
+				Map.of("board", board, "shapes", List.of(with(shape("y"), "group", "wall")))))
+			.contains("isn't one of the groups");
+	}
+
+	private Rectangle2D area(String id) {
+		var shape = find(id);
+		return new Rectangle2D.Double(shape.get("x").doubleValue(), shape.get("y").doubleValue(),
+				shape.get("w").doubleValue(), shape.get("h").doubleValue());
 	}
 
 	@Test

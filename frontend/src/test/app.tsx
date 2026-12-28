@@ -11,7 +11,7 @@ export const lin: User = { id: 'u2', displayName: 'Lin', color: '#30a46c', email
 
 export function board(id: string, title: string, role: Board['role'] = 'owner'): Board {
   const time = '2026-12-22T12:00:00Z'
-  return { id, title, role, linkAccess: 'none', createdAt: time, updatedAt: time }
+  return { id, title, description: '', role, linkAccess: 'none', createdAt: time, updatedAt: time }
 }
 
 export const signedIn = http.get('/api/me', () => HttpResponse.json(ada))

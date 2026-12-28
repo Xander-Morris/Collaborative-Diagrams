@@ -36,10 +36,10 @@ class Arranger {
 
 	private static final double PADDING_Y = 16;
 
-	private static final double GROUP_PADDING = 28;
+	static final double GROUP_PADDING = 28;
 
 	/** Leaves room for the group's title. */
-	private static final double GROUP_TOP = 52;
+	static final double GROUP_TOP = 52;
 
 	private static final double CONNECTION_LABEL_PADDING = 16;
 

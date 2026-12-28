@@ -4,6 +4,7 @@ import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -153,7 +154,7 @@ class BoardTools {
 	}
 
 	@McpTool(name = "draw_diagram",
-			description = "Draws a diagram while people watch it grow. Say what is on it and how it connects, not where it goes: it is arranged for you, clear of anything already there. Put the whole diagram in one call if it fits, because each call is arranged on its own.",
+			description = "Draws a diagram while people watch it grow. Say what is on it and how it connects, not where it goes: it is arranged for you, clear of anything already there. Put the whole diagram in one call if it fits, because each call is arranged on its own. To add to a group that is on the board, give its id as the group of new shapes. It grows to fit, and what is in the way moves over.",
 			annotations = @McpTool.McpAnnotations(destructiveHint = false, openWorldHint = false))
 	Done drawDiagram(@McpToolParam(description = BOARD) String board,
 			@McpToolParam(description = "Up to 60. About 8 to 25 is easiest to read") List<Diagram.Shape> shapes,
@@ -170,12 +171,55 @@ class BoardTools {
 				.collect(Collectors.partitioningBy(BoardTools::isShape,
 						Collectors.mapping(element -> text(element, "id"), Collectors.toSet())));
 			var diagram = new Diagram(shapes, groups, connections);
-			diagram.check(ids.get(true), ids.get(false));
-			var places = arranger.arrange(diagram, "right".equals(direction), areaOf(present));
-			draw(found.id(), diagram, places, ids.get(true), Stacking.above(present));
-			return new Done("Drew " + shapes.size() + " shapes and " + diagram.connections().size() + " connections",
-					link(found.id()));
+			var boxes = present.stream()
+				.filter(element -> isShape(element) && text(element, "shape").equals("group"))
+				.map(element -> text(element, "id"))
+				.collect(Collectors.toSet());
+			diagram.check(ids.get(true), boxes, ids.get(false));
+			var placement = place(diagram, "right".equals(direction), present, boxes);
+			var changed = placement.changed();
+			move(found.id(), changed);
+			draw(found.id(), diagram, placement.places(), ids.get(true), Stacking.above(present));
+			changed.keySet().removeAll(diagram.shapes().stream().map(Diagram.Shape::group).toList());
+			return new Done("Drew " + shapes.size() + " shapes and " + diagram.connections().size() + " connections"
+					+ (changed.isEmpty() ? "" : ", and moved " + changed.size() + " others to make room"), link(found.id()));
 		});
+	}
+
+	private Placement place(Diagram diagram, boolean sideways, List<ObjectNode> present, Set<String> boxes) {
+		var shapes = new LinkedHashMap<String, Rectangle2D>();
+		present.stream().filter(BoardTools::isShape).forEach(element -> shapes.put(text(element, "id"), place(element)));
+		var placement = new Placement(shapes, boxes);
+		diagram.shapes()
+			.stream()
+			.map(Diagram.Shape::group)
+			.filter(group -> group != null && boxes.contains(group))
+			.distinct()
+			.forEach(group -> placement.add(group, arranger.arrange(diagram.within(group), sideways, null)));
+		var rest = diagram.without(boxes);
+		if (!rest.shapes().isEmpty()) {
+			var used = Placement.union(placement.places().values().stream());
+			placement.places().putAll(arranger.arrange(rest, sideways, used));
+		}
+		return placement;
+	}
+
+	/** Moves and resizes what is already there, at once. */
+	private void move(UUID board, Map<String, Rectangle2D> places) {
+		if (places.isEmpty()) {
+			return;
+		}
+		var changes = JSON.arrayNode();
+		places.forEach((id, place) -> changes.addObject()
+			.put("type", "update")
+			.put("id", id)
+			.putObject("props")
+			.put("x", place.getX())
+			.put("y", place.getY())
+			.put("w", place.getWidth())
+			.put("h", place.getHeight()));
+		var area = Placement.union(places.values().stream());
+		sessions.edit(person(), board, area.getCenterX(), area.getCenterY(), changes);
 	}
 
 	/** Draws things one at a time, so that people see the diagram grow. */
@@ -430,11 +474,11 @@ class BoardTools {
 
 	/** What the shapes among these cover, or null when there are none. */
 	private static Rectangle2D areaOf(List<ObjectNode> elements) {
-		return elements.stream()
-			.filter(BoardTools::isShape)
-			.<Rectangle2D>map(element -> new Rectangle2D.Double(element.get("x").doubleValue(),
-					element.get("y").doubleValue(), element.get("w").doubleValue(), element.get("h").doubleValue()))
-			.reduce(Rectangle2D::createUnion)
-			.orElse(null);
+		return Placement.union(elements.stream().filter(BoardTools::isShape).map(BoardTools::place));
+	}
+
+	private static Rectangle2D place(ObjectNode element) {
+		return new Rectangle2D.Double(element.get("x").doubleValue(), element.get("y").doubleValue(),
+				element.get("w").doubleValue(), element.get("h").doubleValue());
 	}
 }

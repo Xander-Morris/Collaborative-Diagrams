@@ -41,6 +41,7 @@ class BoardController {
 
 	/** Omitted fields are unchanged. */
 	record UpdateRequest(@Pattern(regexp = BoardService.TITLE) @Size(max = BoardService.MAX_TITLE) String title,
+			@Pattern(regexp = BoardService.DESCRIPTION) @Size(max = BoardService.MAX_DESCRIPTION) String description,
 			LinkAccess linkAccess) {
 	}
 
@@ -70,7 +71,7 @@ class BoardController {
 	@PatchMapping("/{id}")
 	Board update(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID id,
 			@Valid @RequestBody UpdateRequest body) {
-		return boards.update(id, user.id(), body.title(), body.linkAccess());
+		return boards.update(id, user.id(), body.title(), body.description(), body.linkAccess());
 	}
 
 	@DeleteMapping("/{id}")

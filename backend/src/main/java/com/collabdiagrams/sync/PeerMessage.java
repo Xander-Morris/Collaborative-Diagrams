@@ -6,12 +6,13 @@ import java.util.UUID;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
-/** What servers tell each other. Any of these may be lost, except {@link Access} and {@link LoggedOut}. */
+/** What servers tell each other. Any of these may be lost, except the last three. */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
 @JsonSubTypes({ @JsonSubTypes.Type(value = PeerMessage.Committed.class, name = "committed"),
 		@JsonSubTypes.Type(value = PeerMessage.People.class, name = "people"),
 		@JsonSubTypes.Type(value = PeerMessage.Pointer.class, name = "pointer"),
 		@JsonSubTypes.Type(value = PeerMessage.Access.class, name = "access"),
+		@JsonSubTypes.Type(value = PeerMessage.Details.class, name = "details"),
 		@JsonSubTypes.Type(value = PeerMessage.LoggedOut.class, name = "loggedOut") })
 sealed interface PeerMessage {
 
@@ -40,6 +41,10 @@ sealed interface PeerMessage {
 
 	/** Someone may have gained or lost access. */
 	record Access(UUID board) implements AboutBoard {
+	}
+
+	/** The title, description, or sharing changed. */
+	record Details(UUID board) implements AboutBoard {
 	}
 
 	/** Someone's earlier logins ended, on whichever boards they have open. */

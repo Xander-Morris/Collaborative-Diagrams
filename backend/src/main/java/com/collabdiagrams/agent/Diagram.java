@@ -33,7 +33,7 @@ record Diagram(List<Shape> shapes, List<Group> groups, List<Connection> connecti
 			@JsonPropertyDescription("The text on it. A few words, or a sentence at most") String label,
 			@JsonProperty(required = false) @JsonPropertyDescription("rectangle, rounded (the default), ellipse, diamond (a decision), hexagon, parallelogram (input or output), database (a cylinder), sticky (a note), or text (no outline)") String shape,
 			@JsonProperty(required = false) @JsonPropertyDescription("slate (plain, the default), red, orange, yellow, green, teal, blue, purple, or pink. Use one color for one kind of thing") String color,
-			@JsonProperty(required = false) @JsonPropertyDescription("The id of the group it belongs in") String group) {
+			@JsonProperty(required = false) @JsonPropertyDescription("The id of the group it belongs in, from this diagram or already on the board") String group) {
 
 		String kind() {
 			return Objects.requireNonNullElse(shape, "rounded");
@@ -71,9 +71,10 @@ record Diagram(List<Shape> shapes, List<Group> groups, List<Connection> connecti
 	 * the AI, which can fix them and try again. The tool's schema has already refused anything that is missing.
 	 *
 	 * @param shapes the ids of shapes already on the board
+	 * @param boxes which of those are groups
 	 * @param others every other id there
 	 */
-	void check(Set<String> shapes, Set<String> others) {
+	void check(Set<String> shapes, Set<String> boxes, Set<String> others) {
 		require(!this.shapes.isEmpty(), "Give at least one shape");
 		require(this.shapes.size() <= MAX_SHAPES,
 				"Draw at most " + MAX_SHAPES + " shapes at once. Leave out details, or draw the rest afterwards");
@@ -86,8 +87,9 @@ record Diagram(List<Shape> shapes, List<Group> groups, List<Connection> connecti
 		for (var shape : this.shapes) {
 			checkNew(shape.id(), shape.label(), shape.color(), known, others);
 			checkKind(shape.kind());
-			require(shape.group() == null || named.contains(shape.group()),
-					"Shape '" + shape.id() + "' is in group '" + shape.group() + "', which isn't one of the groups given");
+			require(shape.group() == null || named.contains(shape.group()) || boxes.contains(shape.group()),
+					"Shape '" + shape.id() + "' is in group '" + shape.group()
+							+ "', which isn't one of the groups given or on the board");
 		}
 		for (var group : named) {
 			require(this.shapes.stream().anyMatch(shape -> group.equals(shape.group())),
@@ -106,6 +108,20 @@ record Diagram(List<Shape> shapes, List<Group> groups, List<Connection> connecti
 					which + " repeats an earlier one. Put both labels on one connection");
 			checkLabel(connection.text());
 		}
+	}
+
+	/** Only the shapes that go in this group, without the group. */
+	Diagram within(String group) {
+		return new Diagram(shapes.stream()
+			.filter(shape -> group.equals(shape.group()))
+			.map(shape -> new Shape(shape.id(), shape.label(), shape.shape(), shape.color(), null))
+			.toList(), null, connections);
+	}
+
+	/** The rest, without the shapes that go in these groups. */
+	Diagram without(Set<String> boxes) {
+		return new Diagram(shapes.stream().filter(shape -> shape.group() == null || !boxes.contains(shape.group())).toList(),
+				groups, connections);
 	}
 
 	private static void checkNew(String id, String label, String color, Set<String> known, Set<String> others) {

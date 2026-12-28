@@ -48,7 +48,7 @@ class RoomTest {
 	void adaCanEdit() {
 		var now = OffsetDateTime.now();
 		when(boards.find(boardId, ada))
-			.thenReturn(Optional.of(new Board(boardId, "Plan", LinkAccess.NONE, Role.EDITOR, now, now)));
+			.thenReturn(Optional.of(new Board(boardId, "Plan", "", LinkAccess.NONE, Role.EDITOR, now, now)));
 		when(users.find(ada)).thenReturn(Optional.of(new User(ada, "Ada", "#3e63dd", "ada@example.com")));
 	}
 

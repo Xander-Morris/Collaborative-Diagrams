@@ -54,6 +54,8 @@ type Options = {
   /** Gets a ticket and opens a socket, resolving once it can send. */
   connect: () => Promise<{ socket: Socket; ticket: string }>
   onRejected?: (reason: RejectionReason, message: string) => void
+  /** The board's title, description, or sharing changed, or may have while this was disconnected. */
+  onDetails?: () => void
   random?: () => number
 }
 
@@ -239,6 +241,9 @@ export class SyncEngine {
       case 'presence':
         this.presence.receive(message)
         break
+      case 'details':
+        this.options.onDetails?.()
+        break
       case 'pong':
         break
     }
@@ -246,6 +251,7 @@ export class SyncEngine {
 
   private welcome(message: Extract<ServerMessage, { type: 'welcome' }>) {
     this.failures = 0
+    if (this.seq !== null) this.options.onDetails?.()
     this.state = { ...this.state, status: 'live', role: message.role }
     if ('snapshot' in message) {
       this.confirmed = toDocument(message.snapshot.elements)

@@ -218,6 +218,15 @@ final class Room implements OperationCommitter.Replica {
 		background(this::removeOutdated);
 	}
 
+	/** Has everyone here look at the board's title, description, and sharing again. */
+	void announceDetails() {
+		background(this::sendDetails);
+	}
+
+	private void sendDetails() {
+		subscribers.keySet().forEach(subscriber -> subscriber.send(Messages.DETAILS));
+	}
+
 	/** Disconnects this person wherever they used an earlier login. */
 	void recheckLogin(UUID userId) {
 		background(() -> {
@@ -249,6 +258,7 @@ final class Room implements OperationCommitter.Replica {
 				case PeerMessage.People people -> hearPeople(people);
 				case PeerMessage.Pointer pointer -> hearPointer(pointer);
 				case PeerMessage.Access _ -> removeOutdated();
+				case PeerMessage.Details _ -> sendDetails();
 			}
 		});
 	}

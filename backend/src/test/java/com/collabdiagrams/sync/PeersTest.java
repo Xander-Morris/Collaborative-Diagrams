@@ -178,6 +178,13 @@ class PeersTest extends IntegrationTest {
 	}
 
 	@Test
+	void newDetailsReachEveryServer() {
+		assertThat(linsAccount.patch("/api/boards/" + board, Map.of("title", "Renamed")).status()).isEqualTo(200);
+		ada.awaitDetails();
+		lin.awaitDetails();
+	}
+
+	@Test
 	void losingAccessCountsOnEveryServer() {
 		var removed = adasAccount.delete("/api/boards/" + board + "/members/" + linsAccount.userId());
 		assertThat(removed.status()).isEqualTo(204);

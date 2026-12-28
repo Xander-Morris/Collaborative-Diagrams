@@ -163,7 +163,7 @@ test('a successful rename keeps the new title', async () => {
     signedIn,
     http.get('/api/boards', () => HttpResponse.json({ items: boards, nextCursor: null })),
     http.patch('/api/boards/b1', () => {
-      boards = [board('b1', 'Billing'), boards[1]]
+      boards = [{ ...board('b1', 'Billing'), description: 'What we charge' }, boards[1]]
       return HttpResponse.json(boards[0])
     })
   )
@@ -172,6 +172,7 @@ test('a successful rename keeps the new title', async () => {
   await userEvent.clear(screen.getByRole('textbox', { name: 'Board title' }))
   await userEvent.type(screen.getByRole('textbox', { name: 'Board title' }), 'Billing{Enter}')
   expect(await screen.findByRole('link', { name: 'Billing' })).toBeVisible()
+  expect(await screen.findByText('What we charge')).toBeVisible()
   expect(screen.getByRole('link', { name: 'Search' })).toBeVisible()
 })
 

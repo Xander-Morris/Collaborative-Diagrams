@@ -2,11 +2,10 @@ import type { ReactNode } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { versionListQuery } from '@/src/api/history'
+import { formatTime } from '@/src/lib/utils'
 import { Avatar } from './Avatar'
 import { ErrorNote } from './ErrorNote'
 import { Button } from './ui/button'
-
-const times = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 type Props = {
   boardId: string
@@ -40,7 +39,7 @@ export function HistoryPanel({ boardId, viewing, onView, onRestore, error, onClo
         {items?.map(({ seq, savedAt, edits, people }) => (
           <Entry key={seq} current={viewing === seq} onClick={() => onView(seq)}>
             <time dateTime={savedAt} className="font-medium text-heading tabular-nums">
-              {times.format(new Date(savedAt))}
+              {formatTime(savedAt)}
             </time>
             <span className="text-muted-foreground">{edits === 1 ? '1 edit' : `${edits} edits`}</span>
             <span className="mt-1 flex items-center gap-2 text-muted-foreground">

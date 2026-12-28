@@ -87,6 +87,12 @@ class Peers implements DisposableBean {
 
 	/** Also runs inside the transaction. */
 	@EventListener
+	void onDetailsChanged(BoardService.DetailsChanged event) {
+		send(List.of(new PeerMessage.Details(event.boardId())));
+	}
+
+	/** Also runs inside the transaction. */
+	@EventListener
 	void onLoggedOut(LoggedOut event) {
 		send(List.of(new PeerMessage.LoggedOut(event.userId())));
 	}

@@ -8,3 +8,7 @@ export function cn(...inputs: ClassValue[]) {
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong'
 }
+
+const times = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+export const formatTime = (time: string) => times.format(new Date(time))

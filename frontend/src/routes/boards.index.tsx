@@ -8,14 +8,16 @@ import {
   useCreateBoard,
   useDeleteBoard,
   useRemoveMember,
-  useRenameBoard,
+  useUpdateBoard,
   type Board
 } from '@/src/api/boards'
 import { AccountMenu } from '@/src/components/AccountMenu'
 import { ErrorNote } from '@/src/components/ErrorNote'
 import { SearchResults } from '@/src/components/SearchResults'
+import { TitleInput } from '@/src/components/TitleInput'
 import { Button } from '@/src/components/ui/button'
 import { Input } from '@/src/components/ui/input'
+import { formatTime } from '@/src/lib/utils'
 
 export const Route = createFileRoute('/boards/')({
   beforeLoad: ({ context: { queryClient }, location }) => requireUser(queryClient, location.href),
@@ -85,60 +87,38 @@ function Boards() {
   )
 }
 
-const dates = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-
 function BoardRow({ board, userId }: { board: Board; userId: string }) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const rename = useRenameBoard()
+  const [renaming, setRenaming] = useState(false)
+  const update = useUpdateBoard()
   const remove = useDeleteBoard()
   const leave = useRemoveMember(board.id)
-
-  const save = () => {
-    const title = draft?.trim()
-    setDraft(null)
-    if (title && title !== board.title) rename.mutate({ id: board.id, title })
-  }
 
   return (
     <li className="px-4 py-3">
       <div className="flex min-h-9 items-center gap-2">
-        {draft === null ? (
-          <Link
-            to="/boards/$boardId"
-            params={{ boardId: board.id }}
-            className="min-w-0 flex-1 truncate font-medium text-heading hover:underline"
-          >
-            {board.title}
-          </Link>
+        {renaming ? (
+          <TitleInput
+            title={board.title}
+            onSave={(title) => update.mutate({ id: board.id, title })}
+            onClose={() => setRenaming(false)}
+          />
         ) : (
-          <form
-            className="flex-1"
-            onSubmit={(event) => {
-              event.preventDefault()
-              save()
-            }}
-          >
-            <Input
-              autoFocus
-              aria-label="Board title"
-              maxLength={120}
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onBlur={save}
-              onKeyDown={(event) => event.key === 'Escape' && setDraft(null)}
-            />
-          </form>
+          <div className="min-w-0 flex-1">
+            <Link
+              to="/boards/$boardId"
+              params={{ boardId: board.id }}
+              className="block truncate font-medium text-heading hover:underline"
+            >
+              {board.title}
+            </Link>
+            {board.description && <p className="truncate text-sm text-muted-foreground">{board.description}</p>}
+          </div>
         )}
         <time dateTime={board.updatedAt} className="hidden text-sm text-muted-foreground tabular-nums sm:block">
-          {dates.format(new Date(board.updatedAt))}
+          {formatTime(board.updatedAt)}
         </time>
         {board.role !== 'viewer' && (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`Rename ${board.title}`}
-            onClick={() => setDraft(board.title)}
-          >
+          <Button variant="ghost" size="icon" aria-label={`Rename ${board.title}`} onClick={() => setRenaming(true)}>
             <Pencil />
           </Button>
         )}
@@ -163,7 +143,7 @@ function BoardRow({ board, userId }: { board: Board; userId: string }) {
           </Button>
         )}
       </div>
-      <ErrorNote error={rename.error ?? leave.error} />
+      <ErrorNote error={update.error ?? leave.error} />
     </li>
   )
 }

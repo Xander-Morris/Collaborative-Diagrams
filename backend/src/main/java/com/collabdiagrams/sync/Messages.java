@@ -12,6 +12,9 @@ import tools.jackson.databind.node.ObjectNode;
 @Component
 class Messages {
 
+	/** The board's title, description, or sharing changed. Clients ask the API for what they are now. */
+	static final String DETAILS = "{\"type\":\"details\"}";
+
 	static final String PONG = "{\"type\":\"pong\"}";
 
 	private final JsonMapper json;

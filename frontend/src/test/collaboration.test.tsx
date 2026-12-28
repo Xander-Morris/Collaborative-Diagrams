@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { User } from '@/src/api/auth'
-import { boardKeys, type Role } from '@/src/api/boards'
+import { boardKeys, type Board, type Role } from '@/src/api/boards'
 import { ada, board, lin, openApp } from './app'
 import { drag, letGo, startDrag } from './canvas/mouse'
 import { connector, create, node, remove } from './elements'
@@ -17,10 +17,16 @@ let board1: FakeServer
 /** Who the next connection belongs to. */
 let connecting: User
 const joined = vi.fn()
+/** What the API says about the board. */
+let details: Board
+/** Why the API won't change it, if it won't. */
+let refusal: string | null
 
 beforeEach(() => {
   board1 = new FakeServer()
   joined.mockReset()
+  details = board('b1', 'Plan', 'editor')
+  refusal = null
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 800))
   vi.stubGlobal(
     'WebSocket',
@@ -39,7 +45,14 @@ beforeEach(() => {
       joined()
       return HttpResponse.json(board('b1', 'Plan'))
     }),
-    http.get('/api/boards', () => HttpResponse.json({ items: [], nextCursor: null }))
+    http.get('/api/boards', () => HttpResponse.json({ items: [], nextCursor: null })),
+    http.get('/api/boards/b1', () => HttpResponse.json(details)),
+    http.patch('/api/boards/b1', async ({ request }) => {
+      if (refusal) return HttpResponse.json({ detail: refusal }, { status: 403 })
+      details = { ...details, ...((await request.json()) as Partial<Board>) }
+      for (const link of board1.links) link.reply({ type: 'details' })
+      return HttpResponse.json(details)
+    })
   )
 })
 afterEach(() => new Promise<void>((resolve) => setTimeout(resolve)))
@@ -136,6 +149,81 @@ test('someone follows their AI until they move the view themselves', async () =>
   expect(a.view.getByRole('button', { name: "Follow Ada's AI", pressed: true })).toBeInTheDocument()
   fireEvent.wheel(a.canvas.querySelector('.react-flow__pane')!, { deltaY: 100 })
   expect(a.view.getByRole('button', { name: "Follow Ada's AI", pressed: false })).toBeInTheDocument()
+})
+
+test('someone renames the open board, and the others see it', async () => {
+  const a = await join(ada)
+  const b = await join(lin)
+  const title = (view: typeof a.view) => view.getByRole('heading', { level: 1 }).textContent
+  fireEvent.click(a.view.getByRole('button', { name: 'Plan' }))
+  fireEvent.change(a.view.getByRole('textbox', { name: 'Board title' }), { target: { value: 'Not this' } })
+  fireEvent.keyDown(a.view.getByRole('textbox', { name: 'Board title' }), { key: 'Escape' })
+  expect(title(a.view)).toBe('Plan')
+
+  fireEvent.click(a.view.getByRole('button', { name: 'Plan' }))
+  fireEvent.change(a.view.getByRole('textbox', { name: 'Board title' }), { target: { value: ' Roadmap ' } })
+  fireEvent.blur(a.view.getByRole('textbox', { name: 'Board title' }))
+  await waitFor(() => expect(title(a.view)).toBe('Roadmap'))
+  await waitFor(() => expect(details.title).toBe('Roadmap'))
+  sync()
+  await waitFor(() => expect(title(b.view)).toBe('Roadmap'))
+
+  refusal = 'This needs the editor role'
+  fireEvent.click(a.view.getByRole('button', { name: 'Roadmap' }))
+  fireEvent.change(a.view.getByRole('textbox', { name: 'Board title' }), { target: { value: 'Mine' } })
+  fireEvent.submit(a.view.getByRole('textbox', { name: 'Board title' }))
+  await waitFor(() => expect(a.view.getByRole('alert')).toHaveTextContent('This needs the editor role'))
+  expect(title(a.view)).toBe('Roadmap')
+})
+
+test('a title changed while someone was offline is right when they are back', async () => {
+  const a = await join(ada)
+  act(() => a.link().drop())
+  details = { ...details, title: 'Roadmap' }
+  act(() => void window.dispatchEvent(new Event('online')))
+  await waitFor(() => expect(board1.links[0]?.up).toHaveLength(1))
+  sync()
+  await waitFor(() => expect(a.view.getByRole('heading', { level: 1 })).toHaveTextContent('Roadmap'))
+})
+
+test('a board can be described, and a draft survives a stray click', async () => {
+  const a = await join(ada)
+  const open = () => fireEvent.click(a.view.getByRole('button', { name: 'Board details' }))
+  const description = () => screen.findByRole('textbox', { name: 'Description' })
+  open()
+  fireEvent.change(await description(), { target: { value: 'Never mind' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(await description()).toHaveValue('')
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+
+  fireEvent.change(await description(), { target: { value: 'How we ship ' } })
+  open()
+  await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Description' })).toBeNull())
+  open()
+  expect(await description()).toHaveValue('How we ship ')
+  refusal = 'Try again'
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Try again')
+  expect(await description()).toHaveValue('How we ship ')
+  refusal = null
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(details.description).toBe('How we ship'))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull())
+  expect(await description()).toHaveValue('How we ship')
+})
+
+test('a viewer reads the details but changes nothing', async () => {
+  details = board('b1', 'Plan', 'viewer')
+  const a = await join(ada, 'viewer')
+  expect(a.view.queryByRole('button', { name: 'Plan' })).toBeNull()
+  fireEvent.click(a.view.getByRole('button', { name: 'Board details' }))
+  expect(await screen.findByText('No description.')).toBeInTheDocument()
+  expect(screen.getByText('Last edited')).toBeInTheDocument()
+  expect(screen.queryByRole('textbox', { name: 'Description' })).toBeNull()
+  details = { ...details, description: 'How we ship' }
+  a.link().reply({ type: 'details' })
+  sync()
+  expect(await screen.findByText('How we ship')).toBeInTheDocument()
 })
 
 test('moving a shape while someone renames it keeps both changes', async () => {

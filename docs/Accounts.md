@@ -90,7 +90,7 @@ The Share button on a board shows who is on it. The owner can also:
 | Role   | Can do                                         |
 | ------ | ---------------------------------------------- |
 | Viewer | See the board and who is on it                 |
-| Editor | Also draw, and rename the board                |
+| Editor | Also draw, and rename or describe the board    |
 | Owner  | Also share and delete it. A board has only one |
 
 Everyone but the owner can leave a board from their list.
@@ -101,6 +101,9 @@ A private board looks the same as a missing one, so its address reveals nothing.
 
 The header shows who else has the board open. Everyone sees each other's named pointer, and shapes move on every screen
 while they are dragged or resized. Text appears when someone finishes typing.
+
+Click the title of an open board to rename it. The button beside it has the description, and when the board was made and
+last edited. Everyone on the board sees a new title or description at once. Search covers titles, but not descriptions.
 
 Edits made offline are sent on reconnecting. Role changes reach open boards at once.
 

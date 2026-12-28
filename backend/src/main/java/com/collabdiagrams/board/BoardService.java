@@ -24,6 +24,11 @@ public class BoardService {
 
 	public static final int MAX_TITLE = 120;
 
+	/** Anything that Postgres can store, or nothing at all. */
+	static final String DESCRIPTION = "[^\\x00\\p{Cs}]*+";
+
+	static final int MAX_DESCRIPTION = 1000;
+
 	private final BoardRepository boards;
 
 	private final UserRepository users;
@@ -38,6 +43,10 @@ public class BoardService {
 
 	/** Someone may have gained or lost access, so live connections need checking. */
 	public record AccessChanged(UUID boardId) {
+	}
+
+	/** People with the board open are looking at its old title, description, or sharing. */
+	public record DetailsChanged(UUID boardId) {
 	}
 
 	public record Page(List<Board> items, String nextCursor) {
@@ -72,11 +81,13 @@ public class BoardService {
 		return require(id, userId, Role.OWNER);
 	}
 
-	/** Null fields are left alone. Editors may rename; only the owner controls sharing. */
-	public Board update(UUID boardId, UUID userId, String title, LinkAccess linkAccess) {
+	/** Null fields are left alone. Editors may rename and describe it; only the owner controls sharing. */
+	public Board update(UUID boardId, UUID userId, String title, String description, LinkAccess linkAccess) {
 		var board = require(boardId, userId, linkAccess == null ? Role.EDITOR : Role.OWNER);
 		boards.update(boardId, title == null ? board.title() : title.strip(),
+				description == null ? board.description() : description.strip(),
 				linkAccess == null ? board.linkAccess() : linkAccess);
+		events.publishEvent(new DetailsChanged(boardId));
 		if (linkAccess != null) {
 			events.publishEvent(new AccessChanged(boardId));
 		}

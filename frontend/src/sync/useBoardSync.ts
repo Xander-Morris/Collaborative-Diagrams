@@ -8,8 +8,12 @@ import type { Change, RejectionReason } from './protocol'
 const HIDDEN_LIMIT_MS = 5 * 60_000
 
 /** Keeps a board live while the component is mounted. Changing `boardId` needs a new `key`. */
-export function useBoardSync(boardId: string, onRejected: (reason: RejectionReason, message: string) => void) {
-  const [engine] = useState(() => new SyncEngine({ connect: () => connectToBoard(boardId), onRejected }))
+export function useBoardSync(
+  boardId: string,
+  onRejected: (reason: RejectionReason, message: string) => void,
+  onDetails?: () => void
+) {
+  const [engine] = useState(() => new SyncEngine({ connect: () => connectToBoard(boardId), onRejected, onDetails }))
   const [reporter] = useState(() => new PresenceReporter((presence) => engine.sendPresence(presence)))
   const state: SyncState = useSyncExternalStore(engine.subscribe, engine.getState)
 

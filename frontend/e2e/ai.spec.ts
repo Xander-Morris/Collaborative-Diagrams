@@ -67,4 +67,22 @@ test('an AI draws a diagram while its owner watches', async ({ page, request }) 
   await expect(page.getByRole('button', { name: "Follow Ada's AI" })).toBeVisible()
   for (const node of await page.locator('.react-flow__node').all()) await expect(node).toBeInViewport({ ratio: 0.99 })
   await page.screenshot({ path: test.info().outputPath('drawn.png') })
+
+  // Going deeper into one part makes that part larger, and keeps the rest clear of it.
+  const more = await use('draw_diagram', {
+    board: id,
+    shapes: [
+      { id: 'sort', label: 'Sort out the bad beans', group: 'farm' },
+      { id: 'bag', label: 'Pack them in bags', group: 'farm' }
+    ],
+    connections: [
+      { from: 'dry', to: 'sort' },
+      { from: 'sort', to: 'bag' }
+    ]
+  })
+  expect(more.result).toContain('Drew 2 shapes and 2 connections')
+  await expect(page.locator('.react-flow__node')).toHaveCount(12)
+  await page.getByRole('button', { name: 'Fit View' }).click()
+  for (const node of await page.locator('.react-flow__node').all()) await expect(node).toBeInViewport({ ratio: 0.99 })
+  await page.screenshot({ path: test.info().outputPath('deeper.png') })
 })

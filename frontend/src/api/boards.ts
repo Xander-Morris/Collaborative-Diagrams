@@ -13,6 +13,8 @@ export type LinkAccess = 'none' | 'viewer' | 'editor'
 export type Board = {
   id: string
   title: string
+  /** Empty when nobody has written one. */
+  description: string
   linkAccess: LinkAccess
   role: Role
   createdAt: string
@@ -68,13 +70,26 @@ export function useCreateBoard() {
   })
 }
 
-export function useRenameBoard() {
+type Details = { id: string; title?: string; description?: string }
+
+/** Changes a board's title or description. A new title shows at once, both in the list and on the open board. */
+export function useUpdateBoard() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, title }: { id: string; title: string }) =>
-      api<Board>(`/boards/${id}`, { method: 'PATCH', body: { title } }),
-    onMutate: ({ id, title }) =>
-      patchList(queryClient, (boards) => boards.map((board) => (board.id === id ? { ...board, title } : board))),
+    mutationFn: ({ id, ...details }: Details) => api<Board>(`/boards/${id}`, { method: 'PATCH', body: details }),
+    onMutate: async ({ id, ...details }) => {
+      const detail = boardKeys.detail(id)
+      const restoreList = await patchList(queryClient, (boards) =>
+        boards.map((board) => (board.id === id ? { ...board, ...details } : board))
+      )
+      await queryClient.cancelQueries({ queryKey: detail })
+      const previous = queryClient.getQueryData<Board>(detail)
+      queryClient.setQueryData<Board>(detail, (board) => board && { ...board, ...details })
+      return () => {
+        restoreList()
+        queryClient.setQueryData(detail, previous)
+      }
+    },
     onError: (_error, _variables, rollback) => rollback?.(),
     onSuccess: (board) => queryClient.setQueryData(boardKeys.detail(board.id), board),
     onSettled: () => queryClient.invalidateQueries({ queryKey: boardKeys.list() })

@@ -180,7 +180,20 @@ class BoardTest extends IntegrationTest {
 	}
 
 	@Test
+	void descriptionsAreOptional() {
+		assertThat(owner.get(board).text("description")).isEmpty();
+		assertThat(owner.patch(board, Map.of("description", " How we pay\nand get paid 🦊 ")).text("description"))
+			.isEqualTo("How we pay\nand get paid 🦊");
+		assertThat(owner.patch(board, Map.of("title", "Payments")).text("description")).startsWith("How we pay");
+		var cleared = owner.patch(board, Map.of("description", ""));
+		assertThat(cleared.text("description")).isEmpty();
+		assertThat(cleared.text("title")).isEqualTo("Payments");
+	}
+
+	@Test
 	void invalidInputIsRejected() {
+		assertThat(owner.patch(board, Map.of("description", "x".repeat(1001))).status()).isEqualTo(400);
+		assertThat(owner.patch(board, Map.of("description", "a\u0000b")).status()).isEqualTo(400);
 		assertThat(owner.post("/api/boards", Map.of("title", " ")).status()).isEqualTo(400);
 		assertThat(owner.post("/api/boards", Map.of("title", "x".repeat(121))).status()).isEqualTo(400);
 		assertThat(owner.patch(board, Map.of("title", " ")).status()).isEqualTo(400);
