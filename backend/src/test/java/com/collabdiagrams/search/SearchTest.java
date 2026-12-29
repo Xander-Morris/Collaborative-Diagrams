@@ -54,6 +54,7 @@ class SearchTest extends SearchIntegrationTest {
 		return create(node);
 	}
 
+	@SuppressWarnings("unchecked")
 	private void write(String... labels) {
 		edit(ada, board, IntStream.range(0, labels.length).mapToObj(i -> node("n" + i, labels[i])).toArray(Map[]::new));
 		awaitIndexed(board);
@@ -208,6 +209,7 @@ class SearchTest extends SearchIntegrationTest {
 
 	/** However the messages arrive, the index has exactly the text that is on the board. */
 	@Test
+	@SuppressWarnings("unchecked")
 	void theIndexAgreesWithTheBoard() {
 		var seed = Long.getLong("sync.seed", System.nanoTime());
 		var random = new Random(seed);

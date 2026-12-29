@@ -57,7 +57,10 @@ spring:
 server:
   port: ${PORT:8080}
   # Behind a proxy, this is how the server knows its own address, which Google and GitHub send people back to.
-  forward-headers-strategy: native
+  request:
+    header:
+      forwarded:
+        strategy: web-server
   servlet:
     session:
       cookie:

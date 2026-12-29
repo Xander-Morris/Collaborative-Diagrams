@@ -22,7 +22,7 @@ final class AgentClient implements AutoCloseable {
 
 	AgentClient(int port, String key) {
 		var transport = HttpClientStreamableHttpTransport.builder("http://localhost:" + port)
-			.httpRequestCustomizer((request, _, _, _, _) -> request.header("Authorization", "Bearer " + key))
+			.addHttpRequestCustomizer((request, _, _, _, _) -> request.header("Authorization", "Bearer " + key))
 			.build();
 		this.mcp = McpClient.sync(transport).build();
 		mcp.initialize();

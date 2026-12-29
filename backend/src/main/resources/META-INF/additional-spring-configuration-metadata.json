@@ -1,0 +1,74 @@
+{
+  "properties": [
+    {
+      "name": "app.allowed-origins",
+      "type": "java.lang.String[]",
+      "description": "Origins allowed to open WebSockets. Empty means same origin only."
+    },
+    {
+      "name": "app.ticket-secret",
+      "type": "java.lang.String",
+      "description": "Signs WebSocket tickets. Empty means a random key per process."
+    },
+    {
+      "name": "app.snapshot-interval",
+      "type": "java.lang.Long",
+      "description": "Operations between saved copies of a board."
+    },
+    {
+      "name": "app.peer-interval",
+      "type": "java.time.Duration",
+      "description": "How often servers with the same board open check in with each other."
+    },
+    {
+      "name": "app.export-lease",
+      "type": "java.time.Duration",
+      "description": "How long an export may take before another server tries it."
+    },
+    {
+      "name": "app.agent.pace",
+      "type": "java.time.Duration",
+      "description": "Time between two of an AI's edits."
+    },
+    {
+      "name": "app.agent.stay",
+      "type": "java.time.Duration",
+      "description": "How long an AI is shown on a board after its last edit there."
+    },
+    {
+      "name": "app.limits.edits-per-second",
+      "type": "java.lang.Long",
+      "description": "Edits one person can make per second."
+    },
+    {
+      "name": "app.limits.edit-burst",
+      "type": "java.lang.Long",
+      "description": "Edits one person can make at once."
+    },
+    {
+      "name": "app.limits.requests-per-second",
+      "type": "java.lang.Long",
+      "description": "Requests one person can make per second."
+    },
+    {
+      "name": "app.limits.request-burst",
+      "type": "java.lang.Long",
+      "description": "Requests one person can make at once."
+    },
+    {
+      "name": "app.media.per-person",
+      "type": "org.springframework.util.unit.DataSize",
+      "description": "Space for the pictures and videos of one person."
+    },
+    {
+      "name": "app.media.total",
+      "type": "org.springframework.util.unit.DataSize",
+      "description": "Space for all pictures and videos together."
+    },
+    {
+      "name": "app.search.max-message",
+      "type": "java.lang.Integer",
+      "description": "Largest edit that can be sent through Kafka, in bytes."
+    }
+  ]
+}

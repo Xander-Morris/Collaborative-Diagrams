@@ -11,7 +11,6 @@ import java.util.stream.LongStream;
 
 import com.collabdiagrams.IntegrationTest;
 import com.collabdiagrams.TestClient;
-import com.collabdiagrams.board.BoardRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,12 +36,6 @@ class SyncTest extends IntegrationTest {
 
 	@Autowired
 	private OperationCommitter committer;
-
-	@Autowired
-	private BoardRepository boards;
-
-	@Autowired
-	private Messages messages;
 
 	private TestClient owner;
 

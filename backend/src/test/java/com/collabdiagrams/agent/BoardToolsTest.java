@@ -346,7 +346,7 @@ class BoardToolsTest extends IntegrationTest {
 	}
 
 	private String prompt(Map<String, Object> arguments) {
-		var messages = ai.mcp().getPrompt(new McpSchema.GetPromptRequest("map_link", arguments)).messages();
+		var messages = ai.mcp().getPrompt(McpSchema.GetPromptRequest.builder("map_link").arguments(arguments).build()).messages();
 		return ((McpSchema.TextContent) messages.getFirst().content()).text();
 	}
 
