@@ -3,7 +3,9 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { expect, test, vi } from 'vitest'
 import { redirectSearch } from '@/src/lib/redirect'
+import { boardsWithUnsent, unsentEdits } from '@/src/sync/unsent'
 import { board, boardList, openApp, signedIn, signedOut } from './app'
+import { create, node } from './elements'
 import { server } from './server'
 
 test('a signed-out visitor is asked to sign up or log in', async () => {
@@ -93,6 +95,45 @@ test('logging out reloads the site, so nothing private stays in memory', async (
   await userEvent.click(await screen.findByRole('button', { name: 'Account' }))
   expect(await screen.findByText('ada@example.com')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Log out' }))
+  await waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
+})
+
+test('logging out asks before it drops unsent edits', async () => {
+  await unsentEdits('u1', 'b1').add([{ opId: 'a', changes: [create(node('n'))] }])
+  const assign = vi.fn()
+  vi.stubGlobal('location', { ...window.location, origin: window.location.origin, assign })
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+  server.use(
+    signedIn,
+    boardList(),
+    http.post('/api/auth/logout', () => new HttpResponse(null, { status: 204 }))
+  )
+  openApp('/boards')
+  await userEvent.click(await screen.findByRole('button', { name: 'Account' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Log out' }))
+  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
+  expect(await boardsWithUnsent('u1')).toEqual(['b1'])
+  expect(assign).not.toHaveBeenCalled()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Log out' }))
+  await waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
+  expect(await boardsWithUnsent('u1')).toEqual([])
+})
+
+test('people can log out of a browser that stores nothing', async () => {
+  vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+    throw new Error('Refused')
+  })
+  const assign = vi.fn()
+  vi.stubGlobal('location', { ...window.location, origin: window.location.origin, assign })
+  server.use(
+    signedIn,
+    boardList(),
+    http.post('/api/auth/logout', () => new HttpResponse(null, { status: 204 }))
+  )
+  openApp('/boards')
+  await userEvent.click(await screen.findByRole('button', { name: 'Account' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Log out' }))
   await waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
 })
 

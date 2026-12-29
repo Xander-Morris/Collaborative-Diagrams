@@ -33,18 +33,29 @@ async function drag(page: Page, label: string, dx: number, dy: number) {
   await page.mouse.up()
 }
 
-test('two people edit together, and one works offline', async ({ page: ada, browser }) => {
-  await openSharedBoard(ada)
-  const lin = await newPage(browser)
-  await signUp(lin, 'Lin')
-  // Offline emulation leaves open WebSockets alone, so route Lin's through the test to cut it.
+/** Offline emulation leaves open WebSockets alone, so this routes them through the test to cut them. */
+async function cuttable(page: Page) {
   let online = true
   let socket: WebSocketRoute | undefined
-  await lin.routeWebSocket(/\/ws$/, (route) => {
+  await page.routeWebSocket(/\/ws$/, (route) => {
     if (!online) return void route.close()
     socket = route
     route.connectToServer()
   })
+  return {
+    cut: async () => {
+      online = false
+      await socket!.close()
+    },
+    mend: () => (online = true)
+  }
+}
+
+test('two people edit together, and one works offline', async ({ page: ada, browser }) => {
+  await openSharedBoard(ada)
+  const lin = await newPage(browser)
+  await signUp(lin, 'Lin')
+  const connection = await cuttable(lin)
   await lin.goto(ada.url())
   await expect(lin.getByRole('status')).toHaveText('Saved')
 
@@ -59,16 +70,15 @@ test('two people edit together, and one works offline', async ({ page: ada, brow
   await expect.poll(() => transform(lin, 'Service 1')).toBe(after)
 
   // Lin loses the connection. Both keep working.
-  online = false
-  await socket!.close()
+  await connection.cut()
   await expect(lin.getByRole('status')).toHaveText('Offline')
   await drag(lin, 'Service 1', 0, 150)
-  await expect(lin.getByRole('status')).toHaveText('Offline, 1 unsaved change')
+  await expect(lin.getByRole('status')).toHaveText('Offline, 1 change kept on this device')
   await draw(ada, 'Service 2', 800)
   await expect(ada.getByRole('status')).toHaveText('Saved')
   await expect(box(lin, 'Service 2')).toHaveCount(0)
 
-  online = true
+  connection.mend()
   await expect(lin.getByRole('status')).toHaveText('Saved', { timeout: 20_000 })
   await expect(box(lin, 'Service 2')).toBeVisible()
   await expect.poll(() => transform(ada, 'Service 1')).toBe(await transform(lin, 'Service 1'))
@@ -81,6 +91,49 @@ test('two people edit together, and one works offline', async ({ page: ada, brow
   await expect(box(ada, 'Service 2')).toBeVisible()
   await expect(box(ada, 'Service 1')).toHaveCount(0)
 })
+
+for (const way of ['closes the tab', 'goes back to their boards']) {
+  test(`someone offline ${way}, and their edits are sent next time`, async ({ page: ada, browser }) => {
+    await openSharedBoard(ada)
+    await draw(ada, 'Service 1', 300)
+    await expect(ada.getByRole('status')).toHaveText('Saved')
+    const lin = await newPage(browser)
+    await signUp(lin, 'Lin')
+    const connection = await cuttable(lin)
+    await lin.goto(ada.url())
+    await expect(box(lin, 'Service 1')).toBeVisible()
+    const before = await transform(ada, 'Service 1')
+
+    await connection.cut()
+    await expect(lin.getByRole('status')).toHaveText('Offline')
+    await drag(lin, 'Service 1', 0, 150)
+    await draw(lin, 'Made offline', 800)
+    await expect(lin.getByRole('status')).toHaveText(/^Offline, \d changes kept on this device$/)
+    const moved = await transform(lin, 'Service 1')
+    expect(moved).not.toBe(before)
+
+    let next = lin
+    if (way === 'closes the tab') {
+      next = await lin.context().newPage()
+      await lin.close()
+      await next.goto('/boards')
+    } else {
+      await lin.getByRole('link', { name: 'Your boards' }).click()
+    }
+    await expect(next.getByText('Unsent changes')).toBeVisible()
+    expect(await transform(ada, 'Service 1')).toBe(before)
+
+    connection.mend()
+    await next.getByRole('link', { name: 'Untitled board' }).click()
+    await expect(next.getByRole('status')).toHaveText('Saved')
+    await expect.poll(() => transform(ada, 'Service 1')).toBe(moved)
+    await expect(box(ada, 'Made offline')).toHaveCount(1)
+
+    await next.getByRole('link', { name: 'Your boards' }).click()
+    await expect(next.getByRole('link', { name: 'Untitled board' })).toBeVisible()
+    await expect(next.getByText('Unsent changes')).toHaveCount(0)
+  })
+}
 
 test('three people draw at once and end with the same board', async ({ page: ada, browser }) => {
   await openSharedBoard(ada)

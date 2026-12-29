@@ -105,12 +105,39 @@ while they are dragged or resized. Text appears when someone finishes typing.
 Click the title of an open board to rename it. The button beside it has the description, and when the board was made and
 last edited. Everyone on the board sees a new title or description at once. Search covers titles, but not descriptions.
 
-Edits made offline are sent on reconnecting. Role changes reach open boards at once.
+Role changes reach open boards at once.
 
 Pointers and half-finished drags travel over the same connection as edits, but are never saved. Each update replaces the
 last, so the server skips them for anyone whose connection is falling behind. `sync/presence.ts` handles them in the
 browser, and `sync/Room` on the server. All of this also works between people connected to different servers, as
 [SeveralServers.md](SeveralServers.md) explains.
+
+## Without a connection
+
+An open board can still be edited when the connection drops. The edits are sent once it is back.
+
+**Closing the tab doesn't lose them.** Each edit is stored in the browser (in IndexedDB) until the server answers it. The
+next time that person opens the board, the edits from before are loaded first, and then sent along with any new ones. Until
+then, the board is marked "Unsent changes" in their list.
+
+- **Sending an edit twice is safe.** Each has an id made in the browser, and the server saves an id only once. So it doesn't
+  matter if the tab closed just before the answer came, or if two tabs send the same edit.
+- **Clashes are settled as always.** Edits are applied in the order the server gets them, and one that no longer makes
+  sense is refused.
+- **They belong to one account.** Someone else who logs in on the same browser doesn't get them. Logging out deletes them,
+  after asking. A login that ends by itself leaves them.
+- **If the browser can't store them**, such as when the disk is full, they last as long as the tab does, and closing it
+  gives a warning.
+
+`sync/unsent.ts` stores them, and `sync/engine.ts` decides when.
+
+Some limits:
+
+- Opening the app or a board needs a connection. Only a board that is already open works without one.
+- Edits are sent only when that board is opened again, not from the board list.
+- An old edit can replace a newer one, if both changed the same property of the same shape.
+- Undo doesn't cover edits from before the board was opened again. The board's [history](History.md) does.
+- A board can be marked although the server has everything, if it was closed before the answer came. Opening it clears that.
 
 ## Where the code is
 

@@ -40,13 +40,14 @@ only when the test says so, so it can decide exactly what each person had seen w
 repeatable instead of a matter of luck.
 
 **In real browsers**, `sharing.spec.ts` and `sync.spec.ts` have two or three people draw, drag, go offline, and come
-back.
+back. Someone also closes the tab while offline, and their edits have to arrive when they open the board again.
 
 **At random**, three tests of live editing make edits nobody thought of while connections drop and messages repeat, then check that
 everyone converges:
 
 - `SyncTest` with a plain client against the real server
-- `engine.test.ts` with the real client against the in-memory server, trying 500 different orders of events
+- `engine.test.ts` with the real client against the in-memory server, trying 500 different orders of events, in which
+  tabs are also closed and opened again
 - `convergence.spec.ts` with the real client against the real server
 
 The first and last print a seed when they fail. The [README](../README.md) shows how to replay it.
@@ -55,6 +56,7 @@ The first and last print a seed when they fail. The [README](../README.md) shows
 
 - jsdom has no layout. `src/test/setup.ts` gives React Flow the little it needs, and `src/test/canvas/mouse.ts` drags the
   way React Flow expects.
+- jsdom has no IndexedDB either, so `fake-indexeddb` stands in for it. It is emptied after each test.
 - `src/test/app.tsx` opens the app at any address, and `src/test/elements.ts` makes shapes.
 - Nothing contacts Google or GitHub. `FakeLogin` stands in for them in the backend tests, and `scripts/fake-login.mjs` in
   the browser tests, so the server still does everything it does with the real ones.

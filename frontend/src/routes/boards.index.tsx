@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useSuspenseInfiniteQuery } from '@tanstack/react-query'
+import { useQuery, useSuspenseInfiniteQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { LogOut, Pencil, Plus, Trash2 } from 'lucide-react'
 import { requireUser, useMe } from '@/src/api/auth'
@@ -18,6 +18,7 @@ import { TitleInput } from '@/src/components/TitleInput'
 import { Button } from '@/src/components/ui/button'
 import { Input } from '@/src/components/ui/input'
 import { formatTime } from '@/src/lib/utils'
+import { boardsWithUnsent } from '@/src/sync/unsent'
 
 export const Route = createFileRoute('/boards/')({
   beforeLoad: ({ context: { queryClient }, location }) => requireUser(queryClient, location.href),
@@ -31,6 +32,13 @@ function Boards() {
   const navigate = useNavigate()
   const me = useMe()
   const { data, hasNextPage, isFetchingNextPage, fetchNextPage } = useSuspenseInfiniteQuery(boardListQuery)
+  const { data: unsent } = useQuery({
+    queryKey: ['unsent', me.id],
+    queryFn: () => boardsWithUnsent(me.id),
+    staleTime: 0,
+    // Asks this browser, not the server, and matters most without a connection.
+    networkMode: 'always'
+  })
   const create = useCreateBoard()
   const boards = data.pages.flatMap((page) => page.items)
   const [typed, setTyped] = useState('')
@@ -74,7 +82,7 @@ function Boards() {
       ) : (
         <ul className="divide-y rounded-xl border bg-card">
           {boards.map((board) => (
-            <BoardRow key={board.id} board={board} userId={me.id} />
+            <BoardRow key={board.id} board={board} userId={me.id} unsent={unsent?.includes(board.id)} />
           ))}
         </ul>
       )}
@@ -87,7 +95,7 @@ function Boards() {
   )
 }
 
-function BoardRow({ board, userId }: { board: Board; userId: string }) {
+function BoardRow({ board, userId, unsent }: { board: Board; userId: string; unsent?: boolean }) {
   const [renaming, setRenaming] = useState(false)
   const update = useUpdateBoard()
   const remove = useDeleteBoard()
@@ -113,6 +121,11 @@ function BoardRow({ board, userId }: { board: Board; userId: string }) {
             </Link>
             {board.description && <p className="truncate text-sm text-muted-foreground">{board.description}</p>}
           </div>
+        )}
+        {unsent && (
+          <span title="Open the board to send them" className="shrink-0 text-sm text-muted-foreground">
+            Unsent changes
+          </span>
         )}
         <time dateTime={board.updatedAt} className="hidden text-sm text-muted-foreground tabular-nums sm:block">
           {formatTime(board.updatedAt)}

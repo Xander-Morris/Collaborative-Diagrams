@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Popover } from '@base-ui/react/popover'
-import { useDeleteAccount, useLogOut, useMe } from '@/src/api/auth'
+import { confirmLogOut, useDeleteAccount, useLogOut, useMe } from '@/src/api/auth'
 import { cn } from '@/src/lib/utils'
 import { Avatar } from './Avatar'
 import { ConnectAi } from './ConnectAi'
@@ -43,7 +43,7 @@ export function AccountMenu() {
                   size="sm"
                   className="mt-1 w-full"
                   disabled={logOut.isPending}
-                  onClick={() => logOut.mutate()}
+                  onClick={async () => (await confirmLogOut(me.id)) && logOut.mutate()}
                 >
                   Log out
                 </Button>

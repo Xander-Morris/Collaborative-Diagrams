@@ -3,17 +3,27 @@ import { connectToBoard } from './connect'
 import { SyncEngine, type SubmitOptions, type SyncState } from './engine'
 import { PresenceReporter } from './presence'
 import type { Change, RejectionReason } from './protocol'
+import { unsentEdits } from './unsent'
 
 /** Long enough to check another tab, short enough that forgotten tabs don't keep a free server awake. */
 const HIDDEN_LIMIT_MS = 5 * 60_000
 
-/** Keeps a board live while the component is mounted. Changing `boardId` needs a new `key`. */
+/** Keeps a board live while the component is mounted. Changing `boardId` or `userId` needs a new `key`. */
 export function useBoardSync(
   boardId: string,
+  userId: string,
   onRejected: (reason: RejectionReason, message: string) => void,
   onDetails?: () => void
 ) {
-  const [engine] = useState(() => new SyncEngine({ connect: () => connectToBoard(boardId), onRejected, onDetails }))
+  const [engine] = useState(
+    () =>
+      new SyncEngine({
+        connect: () => connectToBoard(boardId),
+        unsent: unsentEdits(userId, boardId),
+        onRejected,
+        onDetails
+      })
+  )
   const [reporter] = useState(() => new PresenceReporter((presence) => engine.sendPresence(presence)))
   const state: SyncState = useSyncExternalStore(engine.subscribe, engine.getState)
 
@@ -25,9 +35,9 @@ export function useBoardSync(
       if (document.hidden) hiddenTimer = setTimeout(() => engine.stop(), HIDDEN_LIMIT_MS)
       else engine.start()
     }
-    // Unconfirmed edits live only in this tab.
+    // Unsent edits outlive the tab, unless the browser couldn't store them.
     const onLeave = (event: BeforeUnloadEvent) => {
-      if (engine.getState().pending > 0) event.preventDefault()
+      if (!engine.getState().kept) event.preventDefault()
     }
     engine.start()
     window.addEventListener('online', reconnect)

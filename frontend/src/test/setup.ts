@@ -1,6 +1,8 @@
 import '@testing-library/jest-dom/vitest'
+import 'fake-indexeddb/auto'
 import { cleanup } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, vi } from 'vitest'
+import { forgetUnsent } from '@/src/sync/unsent'
 import { server } from './server'
 
 window.scrollTo = () => {}
@@ -35,11 +37,12 @@ for (const [name, side] of [
 document.elementFromPoint = () => null
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
-afterEach(() => {
+afterEach(async () => {
   cleanup()
   server.resetHandlers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   document.cookie = 'XSRF-TOKEN=; max-age=0'
+  for (const user of ['u1', 'u2']) await forgetUnsent(user)
 })
 afterAll(() => server.close())

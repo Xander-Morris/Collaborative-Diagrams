@@ -1,5 +1,6 @@
 import { queryOptions, useMutation, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { redirect } from '@tanstack/react-router'
+import { boardsWithUnsent, forgetUnsent } from '@/src/sync/unsent'
 import { api, ApiError } from './client'
 
 export type User = { id: string; displayName: string; color: string; email: string }
@@ -36,10 +37,21 @@ export const useLogOut = () => useLeave('/auth/logout')
 /** Deletes the account and every board this person owns. */
 export const useDeleteAccount = () => useLeave('/me/delete')
 
+/** Whether it is fine to log out, which drops edits that never reached the server. */
+export async function confirmLogOut(userId: string): Promise<boolean> {
+  const boards = await boardsWithUnsent(userId).catch(() => [])
+  return boards.length === 0 || window.confirm('Some of your changes were never sent. Log out and lose them?')
+}
+
 function useLeave(path: string) {
+  const { id } = useMe()
   return useMutation({
     mutationFn: () => api<void>(path, { method: 'POST' }),
-    // A full page load drops everything this person could see.
-    onSuccess: () => window.location.assign('/')
+    onSuccess: async () => {
+      // Others may use this browser. If there is no storage, there is nothing in it either.
+      await forgetUnsent(id).catch(() => {})
+      // A full page load drops everything this person could see.
+      window.location.assign('/')
+    }
   })
 }

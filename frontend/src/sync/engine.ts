@@ -46,8 +46,21 @@ export type SyncState = {
   role: Role | null
   /** How many edits the server hasn't confirmed. */
   pending: number
+  /** Whether all of those are stored in this browser, so that closing the tab doesn't lose them. */
+  kept: boolean
   canUndo: boolean
   canRedo: boolean
+}
+
+/** An edit that the server hasn't answered. */
+export type Pending = { opId: string; changes: Change[] }
+
+/** Keeps unsent edits somewhere that outlives the engine. */
+export type UnsentStore = {
+  /** What was left from before, oldest first. */
+  load(): Promise<Pending[]>
+  add(operations: Pending[]): Promise<void>
+  remove(opId: string): Promise<void>
 }
 
 type Options = {
@@ -56,6 +69,8 @@ type Options = {
   onRejected?: (reason: RejectionReason, message: string) => void
   /** The board's title, description, or sharing changed, or may have while this was disconnected. */
   onDetails?: () => void
+  /** Without this, or when it fails, unsent edits last only as long as the engine. */
+  unsent?: UnsentStore
   random?: () => number
 }
 
@@ -63,8 +78,6 @@ export type SubmitOptions = {
   /** Makes this part of the last edit, so that both are undone together. */
   amend?: boolean
 }
-
-type Pending = { opId: string; changes: Change[] }
 
 const RETRY_BASE_MS = 500
 const RETRY_MAX_MS = 15_000
@@ -88,12 +101,17 @@ export class SyncEngine {
   /** Null until the first welcome. */
   private seq: number | null = null
   private pending: Pending[] = []
+  /** Which of `pending` are in `options.unsent`. */
+  private readonly stored = new Set<string>()
+  /** Settles once edits from before are in `pending`. */
+  private restored: Promise<void> | undefined
   private readonly history = new History()
   private state: SyncState = {
     document: this.confirmed,
     status: 'stopped',
     role: null,
     pending: 0,
+    kept: true,
     canUndo: false,
     canRedo: false
   }
@@ -164,9 +182,43 @@ export class SyncEngine {
       )
     )
     this.update({ document, pending: this.pending.length })
+    void this.store(operations)
     if (this.state.status === 'live') {
       for (const operation of operations) this.send({ type: 'submit', ...operation })
     }
+  }
+
+  private async store(operations: Pending[]) {
+    if (!this.options.unsent) return
+    try {
+      await this.options.unsent.add(operations)
+    } catch {
+      // Such as a full disk. They are still sent if the tab stays open, and `kept` says that it has to.
+      return
+    }
+    for (const { opId } of operations) this.stored.add(opId)
+    this.update({})
+  }
+
+  /** Puts edits from before in front of any made since. They are sent like all others, once connected. */
+  private async restore(unsent: UnsentStore) {
+    // If they can't be read, the board should still open.
+    const operations = await unsent.load().catch((): Pending[] => [])
+    for (const { opId } of operations) this.stored.add(opId)
+    const made = new Set(this.pending.map(({ opId }) => opId))
+    this.pending.unshift(...operations.filter(({ opId }) => !made.has(opId)))
+    this.rebase()
+  }
+
+  /** The server committed or refused this edit. */
+  private answered(opId: string) {
+    const count = this.pending.length
+    this.pending = this.pending.filter((operation) => operation.opId !== opId)
+    // Most edits are someone else's.
+    if (this.pending.length === count) return
+    this.stored.delete(opId)
+    // If this fails, it is only sent again next time, and the server knows that it had it.
+    this.options.unsent?.remove(opId).catch(() => {})
   }
 
   /** Tells others what this person is doing. Skipped while offline, since it would be out of date by the time it arrived. */
@@ -177,6 +229,10 @@ export class SyncEngine {
   private async open() {
     this.disconnect()
     const attempt = this.attempt
+    if (this.options.unsent) {
+      await (this.restored ??= this.restore(this.options.unsent))
+      if (attempt !== this.attempt) return
+    }
     try {
       const { socket, ticket } = await this.options.connect()
       if (attempt !== this.attempt) {
@@ -232,7 +288,7 @@ export class SyncEngine {
         this.committed([message])
         break
       case 'rejected':
-        this.pending = this.pending.filter((operation) => operation.opId !== message.opId)
+        this.answered(message.opId)
         this.history.forget(message.opId)
         this.rebase()
         if (message.reason !== 'stale') this.options.onRejected?.(message.reason, message.message)
@@ -266,7 +322,7 @@ export class SyncEngine {
 
   private committed(operations: Operation[]) {
     for (const { seq, opId, changes } of operations) {
-      this.pending = this.pending.filter((operation) => operation.opId !== opId)
+      this.answered(opId)
       const expected = (this.seq ?? 0) + 1
       if (seq > expected) {
         // Never expected on one connection. Reconnecting fetches whatever is missing.
@@ -309,7 +365,8 @@ export class SyncEngine {
 
   private update(change: Partial<SyncState>) {
     const { canUndo, canRedo } = this.history
-    this.state = { ...this.state, ...change, canUndo, canRedo }
+    const kept = this.pending.every(({ opId }) => this.stored.has(opId))
+    this.state = { ...this.state, ...change, kept, canUndo, canRedo }
     this.listeners.forEach((listener) => listener())
   }
 }

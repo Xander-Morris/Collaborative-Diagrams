@@ -290,8 +290,9 @@ test('someone offline keeps drawing, and it all merges when they are back', asyn
   expect(b.status()).toBe('Offline')
   b.write('Rectangle: Box', 'Offline work')
   expect(b.status()).toBe('Offline, 1 unsaved change')
+  await waitFor(() => expect(b.status()).toBe('Offline, 1 change kept on this device'))
   b.write('Rectangle: Offline work', 'More of it')
-  expect(b.status()).toBe('Offline, 2 unsaved changes')
+  await waitFor(() => expect(b.status()).toBe('Offline, 2 changes kept on this device'))
   a.write('Rectangle: Other', 'Meanwhile')
   sync()
   expect(a.shapes()).toEqual(['Rectangle: Box', 'Rectangle: Meanwhile'])
@@ -303,6 +304,34 @@ test('someone offline keeps drawing, and it all merges when they are back', asyn
   expect(b.status()).toBe('Saved')
   const expected = ['Rectangle: More of it', 'Rectangle: Meanwhile']
   expect([a.shapes(), b.shapes()]).toEqual([expected, expected])
+})
+
+test('leaving the board while offline loses nothing', async () => {
+  existing(node('Box'))
+  const a = await join(ada)
+  const b = await join(lin)
+  act(() => b.link().drop())
+  b.write('Rectangle: Box', 'Offline work')
+  fireEvent.click(b.view.getByRole('link', { name: 'Your boards' }))
+  expect(await b.view.findByRole('heading', { name: 'Your boards' })).toBeInTheDocument()
+  sync()
+  expect(a.shapes()).toEqual(['Rectangle: Box'])
+
+  const again = await join(lin)
+  expect(again.status()).toBe('Saved')
+  expect([a.shapes(), again.shapes()]).toEqual([['Rectangle: Offline work'], ['Rectangle: Offline work']])
+})
+
+test('being logged out without storage says what would be lost', async () => {
+  existing(node('Box'))
+  vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(() => {
+    throw new Error('Storage is full')
+  })
+  const b = await join(lin)
+  b.write('Rectangle: Box', 'Not saved yet')
+  api.use(http.post('/api/boards/b1/ticket', () => new HttpResponse(null, { status: 401 })))
+  act(() => b.link().drop({ code: 4001 }))
+  await waitFor(() => expect(b.status()).toMatch(/in another tab to save 1 unsaved change$/), { timeout: 5000 })
 })
 
 test('a viewer sees everything but has no tools', async () => {
@@ -338,7 +367,7 @@ test('being logged out from elsewhere says so and pauses editing', async () => {
   const slow = { timeout: 5000 }
   const message = 'You were logged out. Log in again in another tab to'
   await waitFor(() => expect(a.status()).toBe(`${message} continue`), slow)
-  await waitFor(() => expect(b.status()).toBe(`${message} save 1 unsaved change`), slow)
+  await waitFor(() => expect(b.status()).toBe(`${message} send 1 change kept on this device`), slow)
   expect(a.view.queryByRole('toolbar')).toBeNull()
 })
 

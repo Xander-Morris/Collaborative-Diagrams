@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { useBoardSync } from '@/src/sync/useBoardSync'
 import { create, node } from '../elements'
@@ -14,11 +14,13 @@ beforeEach(() => {
 afterEach(() => void vi.useRealTimers())
 
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+/** Edits from last time are read before connecting. */
+const connected = () => vi.waitFor(() => expect(server.links).toHaveLength(1))
 const flush = () => act(() => server.flush())
 
 async function open() {
-  const hook = renderHook(() => useBoardSync('b1', () => {}))
-  await pass(0)
+  const hook = renderHook(() => useBoardSync('b1', 'u1', () => {}))
+  await connected()
   flush()
   expect(hook.result.current.status).toBe('live')
   return hook
@@ -58,11 +60,22 @@ test('the browser coming back online reconnects at once', async () => {
   expect(result.current.status).toBe('live')
 })
 
-test('closing the tab warns only while something is unsaved', async () => {
+test('closing the tab warns only while something would be lost', async () => {
+  vi.useRealTimers()
   const { result } = await open()
   const leave = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
   expect(leave()).toBe(false)
   act(() => result.current.submit([create(node('n'))]))
+  expect(leave()).toBe(true)
+  await waitFor(() => expect(result.current.kept).toBe(true))
+  expect(result.current.pending).toBe(1)
+  expect(leave()).toBe(false)
+
+  const add = vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(() => {
+    throw new Error('Storage is full')
+  })
+  act(() => result.current.submit([create(node('m'))]))
+  await waitFor(() => expect(add).toHaveBeenCalled())
   expect(leave()).toBe(true)
   flush()
   expect(leave()).toBe(false)

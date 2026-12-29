@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { skipToken, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowLeft, History } from 'lucide-react'
-import { requireUser } from '@/src/api/auth'
+import { requireUser, useMe } from '@/src/api/auth'
 import { boardKeys, boardQuery, useJoinBoard, useUpdateBoard } from '@/src/api/boards'
 import { versionQuery } from '@/src/api/history'
 import { BoardCanvas } from '@/src/components/canvas/BoardCanvas'
@@ -48,13 +48,16 @@ function BoardPage() {
 
 function Editor({ boardId, at }: { boardId: string; at?: string }) {
   const { data: board } = useSuspenseQuery(boardQuery(boardId))
+  const me = useMe()
   const queryClient = useQueryClient()
   const [notice, setNotice] = useState<string | null>(null)
-  const { document, status, role, pending, canUndo, canRedo, submit, undo, redo, presence, reporter } = useBoardSync(
-    boardId,
-    (_reason, message) => setNotice(message),
-    () => void queryClient.invalidateQueries({ queryKey: boardKeys.detail(boardId) })
-  )
+  const { document, status, role, pending, kept, canUndo, canRedo, submit, undo, redo, presence, reporter } =
+    useBoardSync(
+      boardId,
+      me.id,
+      (_reason, message) => setNotice(message),
+      () => void queryClient.invalidateQueries({ queryKey: boardKeys.detail(boardId) })
+    )
   const editable = (role ?? board.role) !== 'viewer' && status !== 'lost' && status !== 'logged-out'
 
   const isOwner = board.role === 'owner'
@@ -135,7 +138,7 @@ function Editor({ boardId, at }: { boardId: string; at?: string }) {
         />
         {status !== 'lost' && <DetailsMenu board={board} editable={editable} />}
         <p role="status" className="shrink-0 text-sm text-muted-foreground">
-          {describe(status, pending)}
+          {describe(status, pending, kept)}
         </p>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <PeopleHere presence={presence} following={following} onFollow={setFollowing} />
@@ -219,8 +222,9 @@ function whyNotExport(viewingPast: boolean, pending: number, size: number): stri
   return null
 }
 
-function describe(status: SyncState['status'], pending: number): string {
-  const unsaved = pending === 1 ? '1 unsaved change' : `${pending} unsaved changes`
+function describe(status: SyncState['status'], pending: number, kept: boolean): string {
+  const changes = pending === 1 ? 'change' : 'changes'
+  const waiting = kept ? `${pending} ${changes} kept on this device` : `${pending} unsaved ${changes}`
   switch (status) {
     case 'connecting':
       return 'Connecting'
@@ -228,9 +232,9 @@ function describe(status: SyncState['status'], pending: number): string {
       return pending ? 'Saving' : 'Saved'
     case 'offline':
     case 'stopped':
-      return pending ? `Offline, ${unsaved}` : 'Offline'
+      return pending ? `Offline, ${waiting}` : 'Offline'
     case 'logged-out':
-      return `You were logged out. Log in again in another tab to ${pending ? `save ${unsaved}` : 'continue'}`
+      return `You were logged out. Log in again in another tab to ${pending ? `${kept ? 'send' : 'save'} ${waiting}` : 'continue'}`
     case 'lost':
       return 'This board was deleted, or you no longer have access'
   }

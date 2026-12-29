@@ -2,7 +2,9 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { expect, test, vi } from 'vitest'
+import { unsentEdits } from '@/src/sync/unsent'
 import { board, boardList, openApp, signedIn } from './app'
+import { create, node } from './elements'
 import { server } from './server'
 
 test('creating a board opens it without fetching it again', async () => {
@@ -60,6 +62,15 @@ test('deleting asks first and removes the row', async () => {
   await waitFor(() => expect(screen.queryByRole('link', { name: 'Payments' })).toBeNull())
   expect(screen.getByRole('link', { name: 'Search' })).toBeVisible()
   expect(confirm).toHaveBeenCalledTimes(2)
+})
+
+test('boards with edits that others have yet to get are marked', async () => {
+  await unsentEdits('u1', 'b2').add([{ opId: 'a', changes: [create(node('n'))] }])
+  await unsentEdits('u2', 'b1').add([{ opId: 'b', changes: [create(node('n'))] }])
+  server.use(signedIn, boardList(board('b1', 'Payments'), board('b2', 'Search')))
+  openApp('/boards')
+  const mark = await screen.findByText('Unsent changes')
+  expect(mark.closest('li')).toHaveTextContent('Search')
 })
 
 test('viewers can leave, but get no rename or delete controls', async () => {
