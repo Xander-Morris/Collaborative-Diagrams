@@ -1,8 +1,8 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 
-/** `createdAt` is null for someone without a key. */
-type KeyStatus = { createdAt: string | null }
+/** `createdAt` is null for someone without a key, and `usedAt` until an AI gets in with it. */
+type KeyStatus = { createdAt: string | null; usedAt: string | null }
 
 /** Whether this person has a key for their AI. The key itself is only ever sent once, when it is made. */
 export const keyQuery = queryOptions({

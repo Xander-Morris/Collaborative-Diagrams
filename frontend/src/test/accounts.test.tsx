@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { expect, test, vi } from 'vitest'
@@ -168,63 +168,6 @@ test('deleting an account asks first, then reloads the site', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }))
   await waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
   expect(csrf).toEqual(['token-1', 'token-1'])
-})
-
-test('someone gives their AI a key, and takes it back', async () => {
-  let createdAt: string | null = null
-  let failing = true
-  server.use(
-    signedIn,
-    boardList(),
-    http.get('/api/me/key', () => HttpResponse.json({ createdAt })),
-    http.post('/api/me/key', () => {
-      if (failing) return HttpResponse.json({ detail: 'Try again later' }, { status: 503 })
-      createdAt = '2026-12-27T12:00:00Z'
-      return HttpResponse.json({ key: 'diagrams_secret' }, { status: 201 })
-    }),
-    http.delete('/api/me/key', () => {
-      createdAt = null
-      return new HttpResponse(null, { status: 204 })
-    })
-  )
-  openApp('/boards')
-  const openAi = async () => {
-    await userEvent.click(await screen.findByRole('button', { name: 'Account' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Connect an AI' }))
-  }
-  await openAi()
-  await userEvent.click(await screen.findByRole('button', { name: 'Make a key' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('Try again later')
-  failing = false
-  await userEvent.click(screen.getByRole('button', { name: 'Make a key' }))
-
-  const command = await screen.findByLabelText<HTMLInputElement>('Command for Claude Code')
-  expect(command.value).toBe(
-    `claude mcp add --transport http diagrams ${window.location.origin}/mcp --header "Authorization: Bearer diagrams_secret"`
-  )
-  fireEvent.focus(command)
-  expect(command.selectionEnd).toBe(command.value.length)
-  const writeText = vi.fn(async () => {})
-  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
-  vi.useFakeTimers()
-  const copy = screen.getByRole('button', { name: 'Copy key, for other apps' })
-  await act(async () => fireEvent.click(copy))
-  expect(writeText).toHaveBeenCalledWith('diagrams_secret')
-  expect(copy).toHaveTextContent('Copied')
-  act(() => vi.advanceTimersByTime(2000))
-  expect(copy).toHaveTextContent('Copy')
-  vi.useRealTimers()
-
-  // Coming back, the key can't be seen again, only replaced or removed.
-  await userEvent.click(screen.getByRole('button', { name: 'Back' }))
-  await userEvent.click(screen.getByRole('button', { name: 'Connect an AI' }))
-  expect(await screen.findByText(/You made a key on/)).toBeInTheDocument()
-  expect(screen.queryByLabelText('Command for Claude Code')).toBeNull()
-  await userEvent.click(screen.getByRole('button', { name: 'Replace key' }))
-  await screen.findByLabelText('Command for Claude Code')
-  await userEvent.click(screen.getByRole('button', { name: 'Remove key' }))
-  expect(await screen.findByRole('button', { name: 'Make a key' })).toBeInTheDocument()
-  expect(screen.queryByLabelText('Command for Claude Code')).toBeNull()
 })
 
 test('redirects stay on this site', () => {

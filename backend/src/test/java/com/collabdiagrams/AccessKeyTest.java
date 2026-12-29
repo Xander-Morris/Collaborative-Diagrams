@@ -54,6 +54,26 @@ class AccessKeyTest extends IntegrationTest {
 	}
 
 	@Test
+	void peopleCanSeeWhetherTheirKeyHasBeenUsed() throws Exception {
+		var ada = account("Ada");
+		var key = newKey(ada);
+		assertThat(ada.get("/api/me/key").body().get("usedAt").isNull()).isTrue();
+		withKey("wrong");
+		assertThat(ada.get("/api/me/key").body().get("usedAt").isNull()).isTrue();
+
+		withKey(key);
+		var used = ada.get("/api/me/key").body().get("usedAt");
+		assertThat(used.isNull()).isFalse();
+		// The next requests don't write again.
+		withKey(key);
+		assertThat(ada.get("/api/me/key").body().get("usedAt")).isEqualTo(used);
+
+		// A new key hasn't been used, whatever the one before it did.
+		newKey(ada);
+		assertThat(ada.get("/api/me/key").body().get("usedAt").isNull()).isTrue();
+	}
+
+	@Test
 	void nothingElseGetsIn() throws Exception {
 		assertThat(status("/mcp", null)).isEqualTo(401);
 		assertThat(status("/mcp", "Basic YTpi")).isEqualTo(401);

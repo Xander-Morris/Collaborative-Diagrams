@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
+@import './shape-colors.css';
 
 @custom-variant dark (@media (prefers-color-scheme: dark));
 
@@ -21,6 +22,9 @@
   --border: #e1e1e6;
   --input: #cfcfd6;
   --ring: #3e63dd;
+  --dot: #e4e4e9;
+  --good: #2f8f46;
+  --waiting: #c98a00;
   --radius: 0.5rem;
 
   color-scheme: light dark;
@@ -46,6 +50,9 @@
     --border: #2c2d34;
     --input: #3d3e47;
     --ring: #8da4ef;
+    --dot: #222329;
+    --good: #62c17a;
+    --waiting: #dcb93c;
   }
 }
 
@@ -67,6 +74,10 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-good: var(--good);
+  --color-waiting: var(--waiting);
+  --animate-pop: pop 420ms cubic-bezier(0.3, 1.6, 0.5, 1) backwards;
+  --animate-appear: appear 200ms ease-out backwards;
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -79,6 +90,9 @@
   }
   body {
     @apply bg-background font-sans text-foreground;
+    /* The same dots as a board, so that every page looks like part of one. */
+    background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+    background-size: 20px 20px;
   }
   #root {
     @apply flex min-h-svh flex-col;
@@ -88,5 +102,48 @@
   h3 {
     @apply text-heading;
     text-wrap: balance;
+  }
+}
+
+/* Menus grow out of the button that opened them. They close at once, because focus stays in them until they are gone, and
+   a key pressed right after picking a shape is meant for the shape. */
+@utility popup {
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 140ms ease-out,
+    scale 180ms cubic-bezier(0.3, 1.5, 0.5, 1);
+
+  &[data-ending-style] {
+    transition: none;
+  }
+
+  &[data-starting-style] {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Everything still happens for people who asked for less motion, only at once. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
   }
 }

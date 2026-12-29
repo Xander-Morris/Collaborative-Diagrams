@@ -5,12 +5,11 @@ const url = process.env.API_URL ?? 'http://localhost:8080'
 
 test('an AI draws a diagram while its owner watches', async ({ page, request }) => {
   await signUp(page)
-  await page.getByRole('button', { name: 'Account' }).click()
-  await page.getByRole('button', { name: 'Connect an AI' }).click()
+  await page.getByRole('link', { name: 'Connect an AI' }).click()
   await page.getByRole('button', { name: 'Make a key' }).click()
-  const key = await page.getByRole('textbox', { name: 'Key, for other apps' }).inputValue()
-  await page.screenshot({ path: test.info().outputPath('key.png') })
-  await page.keyboard.press('Escape')
+  const key = await page.getByTestId('Your key').innerText()
+  await expect(page.getByText('Waiting for your AI')).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('key.png'), fullPage: true })
 
   /** What an AI app sends. */
   const use = async (name: string, args: object) => {
@@ -24,6 +23,8 @@ test('an AI draws a diagram while its owner watches', async ({ page, request }) 
     return JSON.parse(result.content[0].text)
   }
   const { id } = await use('create_board', { title: 'How coffee is made' })
+  // The page notices by itself.
+  await expect(page.getByText('Your AI is connected')).toBeVisible()
   await page.goto(`/boards/${id}`)
   await expect(page.getByRole('status')).toHaveText('Saved')
 

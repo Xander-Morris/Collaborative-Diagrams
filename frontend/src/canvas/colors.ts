@@ -1,4 +1,4 @@
-/** What a shape can be coloured, and what each is called. `canvas.css` says how they look in light and dark. */
+/** What a shape can be coloured, and what each is called. `shape-colors.css` says how they look in light and dark. */
 export const COLORS = [
   { color: 'slate', name: 'Plain' },
   { color: 'red', name: 'Red' },

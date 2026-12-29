@@ -4,7 +4,7 @@ import java.awt.Color;
 import java.util.Map;
 
 /**
- * The colours of the canvas in light mode. The same as {@code canvas.css} and {@code index.css} in the frontend.
+ * The colours of the canvas in light mode. The same as {@code shape-colors.css} and {@code index.css} in the frontend.
  * {@code highlight} is null for a plain one.
  */
 record Palette(Color fill, Color line, Color text, Color highlight) {

@@ -5,10 +5,16 @@ shape at a time. Everyone on the board sees it happen, and can keep editing mean
 
 ## Connecting one
 
-1. Open the account menu and choose **Connect an AI**, then **Make a key**.
-2. Copy the command for Claude Code and run it. Any other AI app needs to support MCP servers over HTTP, with a header of
-   your own: give it the address, and `Authorization: Bearer <key>` as the header.
-3. Ask for something, such as "Map out https://example.com/post on a new board". The app gives you a link to the board.
+Choose **Connect an AI** on your boards page, or **Draw with your AI** on a board. The page walks through it:
+
+1. Pick your AI app: Claude Code, the Claude app, Cursor, VS Code, Codex, Gemini CLI, or another one.
+2. Make a key.
+3. Add it to the app. The page has the exact command or settings with your key filled in, and a button that does it for
+   you in Cursor and VS Code. It says **Your AI is connected** by itself, as soon as the AI gets in.
+4. Ask for something. The page has examples to copy. When opened from a board, they name that board.
+
+Any other app needs to support MCP servers over HTTP, with a header of your own. The Claude app connects from the
+internet, so it can't reach a server on your own computer.
 
 In Claude Code, `/mcp__diagrams__map_link <address>` asks for the same thing with more detailed instructions.
 
@@ -60,6 +66,8 @@ instructions, but no AI follows that perfectly. What limits the damage is what t
 share it, invite people, or see anything the person can't. Shapes that it changes or deletes can be brought back from the
 board's [history](History.md).
 
+The server remembers when a key was last used, to the nearest minute, which is how the page knows that connecting worked.
+
 The key works only for `/mcp`, not for the rest of the API. The database has only a hash of it, so a leaked database gives
 nobody access.
 
@@ -74,3 +82,13 @@ nobody access.
 ## Settings
 
 `AGENT_PACE` is the time between shapes, and `AGENT_STAY` is how long the AI stays after its last edit.
+
+## Adding an app
+
+Add it to `frontend/src/lib/aiApps.ts`. These describe the settings of the ones that are there:
+[Claude Code](https://code.claude.com/docs/en/mcp),
+[Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp),
+[Cursor](https://cursor.com/docs/mcp/install-links),
+[VS Code](https://code.visualstudio.com/api/extension-guides/ai/mcp),
+[Codex](https://learn.chatgpt.com/docs/extend/mcp), and
+[Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md).

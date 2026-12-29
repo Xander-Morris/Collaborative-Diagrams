@@ -61,6 +61,7 @@ function Board({ elements, editable, at }: { elements: BoardElement[]; editable:
       <button>Elsewhere</button>
       <BoardCanvas
         boardId="b1"
+        live
         document={document}
         at={at}
         editable={editable}

@@ -24,11 +24,11 @@ export function ShareMenu({ board }: { board: Board }) {
   return (
     <Popover.Root>
       <Popover.Trigger render={<Button size="sm" />}>
-        <Users /> Share
+        <Users /> <span className="max-sm:sr-only">Share</span>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="end" sideOffset={8} className="z-20">
-          <Popover.Popup className="w-96 max-w-[calc(100vw-1rem)] space-y-4 rounded-xl border bg-popover p-4 text-sm shadow-md outline-none">
+          <Popover.Popup className="w-96 max-w-[calc(100vw-1rem)] space-y-4 rounded-xl border bg-popover p-4 text-sm shadow-md outline-none popup">
             <Popover.Title className="font-medium text-heading">Share this board</Popover.Title>
             {board.role === 'owner' && <InviteForm boardId={board.id} />}
             <People board={board} />

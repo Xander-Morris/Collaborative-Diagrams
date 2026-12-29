@@ -42,11 +42,11 @@ export function ExportMenu({ boardId, unavailable }: Props) {
   return (
     <Popover.Root>
       <Popover.Trigger render={<Button variant="outline" size="sm" />}>
-        <Download /> Export
+        <Download /> <span className="max-sm:sr-only">Export</span>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="end" sideOffset={8} className="z-20">
-          <Popover.Popup className="w-80 max-w-[calc(100vw-1rem)] rounded-xl border bg-popover p-4 text-sm shadow-md outline-none">
+          <Popover.Popup className="w-80 max-w-[calc(100vw-1rem)] rounded-xl border bg-popover p-4 text-sm shadow-md outline-none popup">
             <Popover.Title className="font-medium text-heading">Export this board</Popover.Title>
             <div className="mt-3 space-y-1">
               {FORMATS.map(({ format, name, about }) => (

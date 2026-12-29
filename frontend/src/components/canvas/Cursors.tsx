@@ -22,7 +22,8 @@ export function Cursors({ presence }: { presence: PresenceStore }) {
             style={{ transform: `translate(${x}px, ${y}px)` }}
           >
             <div className="origin-top-left" style={{ transform: `scale(${1 / zoom})` }}>
-              <svg width="16" height="18" viewBox="0 0 16 18" className="overflow-visible">
+              {person.ai && <span className="ai-halo" style={{ backgroundColor: person.color }} />}
+              <svg width="16" height="18" viewBox="0 0 16 18" className="relative overflow-visible">
                 <path
                   d="M0 0L15 6.5L8.5 9L6 16Z"
                   fill={person.color}

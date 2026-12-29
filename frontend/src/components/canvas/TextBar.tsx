@@ -180,7 +180,7 @@ function Picker({ label, icon, wide, grid, children }: PickerProps) {
             finalFocus={byKeyboard}
             onMouseDown={keepFocus}
             className={cn(
-              'rounded-xl border bg-popover p-1.5 shadow-md outline-none',
+              'rounded-xl border bg-popover p-1.5 shadow-md outline-none popup',
               grid ? 'grid grid-cols-3 gap-1' : 'flex min-w-40 flex-col'
             )}
           >

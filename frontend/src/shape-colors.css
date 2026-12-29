@@ -1,0 +1,63 @@
+/* `COLORS` in colors.ts names these. A colour this version doesn't know looks plain. */
+.shape-color {
+  --shape-fill: var(--card);
+  --shape-line: var(--muted-foreground);
+  --shape-text: var(--heading);
+  --shape-highlight: transparent;
+}
+
+.shape-color[data-color='red'] {
+  --shape-fill: light-dark(#fde3e3, #4a1d20);
+  --shape-line: light-dark(#d13438, #f0787c);
+  --shape-text: light-dark(#b3262b, #ff9b9e);
+  --shape-highlight: light-dark(#f9a8a8, #8a2c31);
+}
+
+.shape-color[data-color='orange'] {
+  --shape-fill: light-dark(#ffe6d1, #48290f);
+  --shape-line: light-dark(#d2660f, #f09a55);
+  --shape-text: light-dark(#a34a05, #ffb27a);
+  --shape-highlight: light-dark(#ffbf80, #864a16);
+}
+
+.shape-color[data-color='yellow'] {
+  --shape-fill: light-dark(#fdf0a6, #47390b);
+  --shape-line: light-dark(#b08a00, #dcb93c);
+  --shape-text: light-dark(#7d6100, #efd36b);
+  --shape-highlight: light-dark(#ffe14d, #7d6400);
+}
+
+.shape-color[data-color='green'] {
+  --shape-fill: light-dark(#d9f2dd, #183a22);
+  --shape-line: light-dark(#2f8f46, #62c17a);
+  --shape-text: light-dark(#22713a, #84d99a);
+  --shape-highlight: light-dark(#98dfa5, #23693a);
+}
+
+.shape-color[data-color='teal'] {
+  --shape-fill: light-dark(#d2f1ee, #113a38);
+  --shape-line: light-dark(#148a83, #45bdb4);
+  --shape-text: light-dark(#0c6e68, #74d6ce);
+  --shape-highlight: light-dark(#84ded6, #176763);
+}
+
+.shape-color[data-color='blue'] {
+  --shape-fill: light-dark(#dee8fe, #1c2c58);
+  --shape-line: light-dark(#3e63dd, #7f9bf0);
+  --shape-text: light-dark(#2f50c0, #a3b8ff);
+  --shape-highlight: light-dark(#a9c1ff, #30509f);
+}
+
+.shape-color[data-color='purple'] {
+  --shape-fill: light-dark(#ebe1fb, #33234f);
+  --shape-line: light-dark(#7c4fd0, #ab8aea);
+  --shape-text: light-dark(#6639b9, #c6adf8);
+  --shape-highlight: light-dark(#cdb3f7, #5d3d97);
+}
+
+.shape-color[data-color='pink'] {
+  --shape-fill: light-dark(#fbdfee, #4a1c36);
+  --shape-line: light-dark(#c93a86, #ec7db5);
+  --shape-text: light-dark(#a32568, #ff9fce);
+  --shape-highlight: light-dark(#f7a9d0, #872f62);
+}

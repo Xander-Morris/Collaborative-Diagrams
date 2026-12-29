@@ -52,6 +52,18 @@ The history button in the header shows earlier versions of the board. See [Histo
 The settings button in the header moves the toolbar to the left, right, top, or bottom. The choice is saved in the
 browser and applies to every board. Other people keep their own.
 
+## Sounds and effects
+
+Shapes pop in when they are added and burst when they are deleted, and arrows draw themselves. Each shape that appears
+soon after another plays the next note of a tune, so an AI's diagram plays one as it grows. There are also small sounds
+for deleting, connecting, moving, someone arriving, and an edit being refused.
+
+The speaker button in the header turns sounds off, which is remembered in the browser. A board in a hidden tab is always
+silent. People whose system asks for less motion see changes at once, without the animation.
+
+`arrivals.ts` compares each version of the board with the last to find what is new. It ignores opening a board and
+looking at its history. `sound.ts` makes every sound from plain tones with the Web Audio API, so there are no sound files.
+
 ## How it works
 
 Everything on a board is an _element_: a node (a shape or text box) or a connector between two nodes. Selection,
@@ -66,7 +78,7 @@ Dragging from the toolbar uses pointer events rather than the browser's drag and
 
 New elements get a `z` above everything else on the board, which puts them in front.
 
-Colours are stored by name. `canvas.css` gives each name a light and a dark version, so a board suits whichever theme
+Colours are stored by name. `shape-colors.css` gives each name a light and a dark version, so a board suits whichever theme
 the person looking at it uses.
 
 Text is stored as two properties. `label` has the words, and `format` says how they look, as a short string such as

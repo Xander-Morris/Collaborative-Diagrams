@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { skipToken, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { ArrowLeft, History } from 'lucide-react'
+import { ArrowLeft, History, Sparkles } from 'lucide-react'
 import { requireUser, useMe } from '@/src/api/auth'
 import { boardKeys, boardQuery, useJoinBoard, useUpdateBoard } from '@/src/api/boards'
 import { versionQuery } from '@/src/api/history'
@@ -20,7 +20,10 @@ import { ExportMenu } from '@/src/components/ExportMenu'
 import { HistoryPanel } from '@/src/components/HistoryPanel'
 import { PeopleHere } from '@/src/components/PeopleHere'
 import { ShareMenu } from '@/src/components/ShareMenu'
-import { Button } from '@/src/components/ui/button'
+import { SoundToggle } from '@/src/components/SoundToggle'
+import { Button, buttonVariants } from '@/src/components/ui/button'
+import { play } from '@/src/lib/sound'
+import { cn } from '@/src/lib/utils'
 import { changesBetween } from '@/src/sync/document'
 import type { SubmitOptions, SyncState } from '@/src/sync/engine'
 import { PresenceStore } from '@/src/sync/presence'
@@ -55,7 +58,10 @@ function Editor({ boardId, at }: { boardId: string; at?: string }) {
     useBoardSync(
       boardId,
       me.id,
-      (_reason, message) => setNotice(message),
+      (_reason, message) => {
+        play('refused')
+        setNotice(message)
+      },
       () => void queryClient.invalidateQueries({ queryKey: boardKeys.detail(boardId) })
     )
   const editable = (role ?? board.role) !== 'viewer' && status !== 'lost' && status !== 'logged-out'
@@ -68,7 +74,12 @@ function Editor({ boardId, at }: { boardId: string; at?: string }) {
   }, [isOwner, join, boardId])
 
   const [toolbarPosition, setToolbarPosition] = useToolbarPosition()
-  const [chosenTool, setTool] = useState<Tool>(SELECT)
+  const [chosenTool, chooseTool] = useState<Tool>(SELECT)
+  const setTool = useCallback((next: Tool) => {
+    // Going back to selecting happens by itself after placing something, which has a sound already.
+    if (next.type !== 'select') play('pick')
+    chooseTool(next)
+  }, [])
   const [drag, setDrag] = useState<ToolDrag | null>(null)
 
   /** Whose AI the view is following. */
@@ -126,8 +137,8 @@ function Editor({ boardId, at }: { boardId: string; at?: string }) {
     })
 
   return (
-    <div className="flex h-svh flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b bg-card px-4">
+    <div className="flex h-svh flex-col bg-background">
+      <header className="flex h-12 shrink-0 items-center gap-3 border-b bg-card px-4 max-sm:gap-1.5 max-sm:px-2">
         <Link to="/boards" aria-label="Your boards" className="text-muted-foreground hover:text-heading">
           <ArrowLeft className="size-4" />
         </Link>
@@ -137,11 +148,26 @@ function Editor({ boardId, at }: { boardId: string; at?: string }) {
           onRename={(title) => rename.mutate({ id: boardId, title })}
         />
         {status !== 'lost' && <DetailsMenu board={board} editable={editable} />}
-        <p role="status" className="shrink-0 text-sm text-muted-foreground">
+        <p role="status" className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
+          <span
+            aria-hidden
+            className={cn('size-2 rounded-full transition-colors duration-300', light(status, pending))}
+          />
           {describe(status, pending, kept)}
         </p>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2 max-sm:gap-0.5">
           <PeopleHere presence={presence} following={following} onFollow={setFollowing} />
+          {editable && (
+            <Link
+              to="/connect"
+              search={{ board: boardId }}
+              className={buttonVariants({ variant: 'outline', size: 'sm', className: 'max-sm:hidden' })}
+              aria-label="Draw with your AI"
+            >
+              <Sparkles /> Draw with your AI
+            </Link>
+          )}
+          <SoundToggle />
           {editable && (
             <Button
               variant="ghost"
@@ -177,6 +203,7 @@ function Editor({ boardId, at }: { boardId: string; at?: string }) {
           <BoardCanvas
             boardId={boardId}
             document={past ?? document}
+            live={viewing === null && role !== null}
             at={at}
             editable={drawable}
             tool={tool}
@@ -189,6 +216,7 @@ function Editor({ boardId, at }: { boardId: string; at?: string }) {
             onStopFollowing={() => setFollowing(null)}
             reporter={reporter}
           />
+          {drawable && role && document.size === 0 && tool === SELECT && !drag && <GettingStarted boardId={boardId} />}
           {drawable && (
             <DrawingToolbar
               tool={tool}
@@ -212,6 +240,33 @@ function Editor({ boardId, at }: { boardId: string; at?: string }) {
       </div>
     </div>
   )
+}
+
+/** What an empty board says. Clicks go through it to the canvas. */
+function GettingStarted({ boardId }: { boardId: string }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 grid animate-appear place-items-center p-16 text-center">
+      <div>
+        <p className="text-2xl font-semibold tracking-tight text-heading">Double-click anywhere to write</p>
+        <p className="mt-2 text-muted-foreground">
+          Or pick a shape from the toolbar. You can also{' '}
+          <Link
+            to="/connect"
+            search={{ board: boardId }}
+            className="pointer-events-auto font-medium text-brand underline-offset-4 hover:underline"
+          >
+            have your AI draw something
+          </Link>
+          .
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function light(status: SyncState['status'], pending: number): string {
+  if (status === 'live') return pending ? 'bg-waiting' : 'bg-good'
+  return status === 'connecting' ? 'bg-waiting' : 'bg-destructive'
 }
 
 /** The server exports what it has saved, which should be what is on the screen. */

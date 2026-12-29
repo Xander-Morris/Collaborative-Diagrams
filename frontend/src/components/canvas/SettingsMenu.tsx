@@ -16,7 +16,7 @@ export function SettingsMenu({ toolbarPosition, onToolbarPositionChange }: Props
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="end" sideOffset={8} className="z-20">
-          <Popover.Popup className="w-56 rounded-xl border bg-popover p-4 text-sm shadow-md outline-none">
+          <Popover.Popup className="w-56 rounded-xl border bg-popover p-4 text-sm shadow-md outline-none popup">
             <Popover.Title className="font-medium">Settings</Popover.Title>
             <fieldset className="mt-3">
               <legend className="mb-1.5 text-muted-foreground">Toolbar position</legend>

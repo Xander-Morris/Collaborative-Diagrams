@@ -1,7 +1,5 @@
 package com.collabdiagrams.auth;
 
-import java.time.OffsetDateTime;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -16,22 +14,20 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/me/key")
 class AccessKeyController {
 
+	private static final AccessKeys.Status NONE = new AccessKeys.Status(null, null);
+
 	private final AccessKeys keys;
 
 	AccessKeyController(AccessKeys keys) {
 		this.keys = keys;
 	}
 
-	/** @param createdAt null when they have no key */
-	record KeyStatus(OffsetDateTime createdAt) {
-	}
-
 	record NewKey(String key) {
 	}
 
 	@GetMapping
-	KeyStatus status(@AuthenticationPrincipal UserPrincipal user) {
-		return new KeyStatus(keys.createdAt(user.id()).orElse(null));
+	AccessKeys.Status status(@AuthenticationPrincipal UserPrincipal user) {
+		return keys.status(user.id()).orElse(NONE);
 	}
 
 	@PostMapping

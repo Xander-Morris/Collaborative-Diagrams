@@ -33,70 +33,6 @@
   pointer-events: none;
 }
 
-/* `COLORS` in colors.ts names these. A colour this version doesn't know looks plain. */
-.shape-color {
-  --shape-fill: var(--card);
-  --shape-line: var(--muted-foreground);
-  --shape-text: var(--heading);
-  --shape-highlight: transparent;
-}
-
-.shape-color[data-color='red'] {
-  --shape-fill: light-dark(#fde3e3, #4a1d20);
-  --shape-line: light-dark(#d13438, #f0787c);
-  --shape-text: light-dark(#b3262b, #ff9b9e);
-  --shape-highlight: light-dark(#f9a8a8, #8a2c31);
-}
-
-.shape-color[data-color='orange'] {
-  --shape-fill: light-dark(#ffe6d1, #48290f);
-  --shape-line: light-dark(#d2660f, #f09a55);
-  --shape-text: light-dark(#a34a05, #ffb27a);
-  --shape-highlight: light-dark(#ffbf80, #864a16);
-}
-
-.shape-color[data-color='yellow'] {
-  --shape-fill: light-dark(#fdf0a6, #47390b);
-  --shape-line: light-dark(#b08a00, #dcb93c);
-  --shape-text: light-dark(#7d6100, #efd36b);
-  --shape-highlight: light-dark(#ffe14d, #7d6400);
-}
-
-.shape-color[data-color='green'] {
-  --shape-fill: light-dark(#d9f2dd, #183a22);
-  --shape-line: light-dark(#2f8f46, #62c17a);
-  --shape-text: light-dark(#22713a, #84d99a);
-  --shape-highlight: light-dark(#98dfa5, #23693a);
-}
-
-.shape-color[data-color='teal'] {
-  --shape-fill: light-dark(#d2f1ee, #113a38);
-  --shape-line: light-dark(#148a83, #45bdb4);
-  --shape-text: light-dark(#0c6e68, #74d6ce);
-  --shape-highlight: light-dark(#84ded6, #176763);
-}
-
-.shape-color[data-color='blue'] {
-  --shape-fill: light-dark(#dee8fe, #1c2c58);
-  --shape-line: light-dark(#3e63dd, #7f9bf0);
-  --shape-text: light-dark(#2f50c0, #a3b8ff);
-  --shape-highlight: light-dark(#a9c1ff, #30509f);
-}
-
-.shape-color[data-color='purple'] {
-  --shape-fill: light-dark(#ebe1fb, #33234f);
-  --shape-line: light-dark(#7c4fd0, #ab8aea);
-  --shape-text: light-dark(#6639b9, #c6adf8);
-  --shape-highlight: light-dark(#cdb3f7, #5d3d97);
-}
-
-.shape-color[data-color='pink'] {
-  --shape-fill: light-dark(#fbdfee, #4a1c36);
-  --shape-line: light-dark(#c93a86, #ec7db5);
-  --shape-text: light-dark(#a32568, #ff9fce);
-  --shape-highlight: light-dark(#f7a9d0, #872f62);
-}
-
 /* What ProseMirror needs, and a placeholder that takes no space. */
 .rich-editor {
   position: relative;
@@ -107,4 +43,104 @@
   content: attr(data-placeholder);
   color: var(--muted-foreground);
   pointer-events: none;
+}
+
+/* Arriving on the board. `arrivals.ts` says what is new, so opening a board doesn't set everything off. Handles keep
+   their size, so that they can be grabbed straight away. */
+.react-flow__node.arrived .shape-color > :not(.react-flow__handle, .react-flow__resize-control) {
+  animation: pop 420ms cubic-bezier(0.3, 1.6, 0.5, 1) backwards;
+}
+
+.react-flow__edge.arrived .connector-line {
+  stroke-dasharray: 1;
+  animation: draw-line 380ms ease-out backwards;
+}
+
+.react-flow__edge.arrived .connector-head,
+.react-flow__edge.arrived .connector-line-dashed {
+  animation: appear 200ms ease-out 260ms backwards;
+}
+
+/* Picked up while it is dragged. */
+.react-flow__node .shape-color > :not(.react-flow__handle, .react-flow__resize-control) {
+  transition: scale 160ms ease-out;
+}
+
+.react-flow__node.dragging .shape-color > :not(.react-flow__handle, .react-flow__resize-control) {
+  scale: 1.03;
+  filter: drop-shadow(0 10px 12px rgb(20 22 40 / 0.22));
+}
+
+/* Where something was added or deleted. Each stays, unseen, until newer ones replace it. */
+.burst {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.burst > path {
+  fill: none;
+  stroke: var(--shape-line);
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ripple 520ms ease-out both;
+}
+
+.burst > circle {
+  fill: var(--shape-line);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fly 520ms cubic-bezier(0.1, 0.7, 0.3, 1) both;
+}
+
+/* Around the pointer of an AI. */
+.ai-halo {
+  position: absolute;
+  top: -10px;
+  left: -10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  animation: halo 1.4s ease-out infinite;
+}
+
+@keyframes draw-line {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ripple {
+  from {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+
+@keyframes fly {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) scale(0.2);
+  }
+}
+
+@keyframes halo {
+  from {
+    opacity: 0.45;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
 }

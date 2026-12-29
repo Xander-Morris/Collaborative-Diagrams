@@ -160,7 +160,7 @@ class DrawingTest {
 
 	@Test
 	void coloursAreTheLightOnesInTheStylesheets() throws Exception {
-		var css = Files.readString(Path.of("../frontend/src/components/canvas/canvas.css"));
+		var css = Files.readString(Path.of("../frontend/src/shape-colors.css"));
 		var colors = Pattern.compile("data-color='([a-z]+)'").matcher(css).results().map(found -> found.group(1)).toList();
 		assertThat(colors).hasSize(8);
 		for (var color : colors) {

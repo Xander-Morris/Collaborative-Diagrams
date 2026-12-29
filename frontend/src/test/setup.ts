@@ -6,6 +6,7 @@ import { forgetUnsent } from '@/src/sync/unsent'
 import { server } from './server'
 
 window.scrollTo = () => {}
+window.matchMedia = () => ({ matches: false }) as MediaQueryList
 
 // jsdom does no layout, so React Flow gets the least it needs to draw: every element has the size its style says.
 globalThis.ResizeObserver = class implements ResizeObserver {

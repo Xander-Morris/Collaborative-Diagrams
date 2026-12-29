@@ -25,10 +25,12 @@ import type { BoardDocument } from '@/src/sync/document'
 import type { Cursor, PresenceReporter, PresenceStore } from '@/src/sync/presence'
 import type { SubmitOptions } from '@/src/sync/engine'
 import type { Change, ConnectorElement, Element, NodeElement } from '@/src/sync/protocol'
+import { useArrivals } from '../../canvas/arrivals'
 import { CanvasContext } from '../../canvas/CanvasContext'
 import { centerOfAll, copiesOf, textBoxFor, useClipboard, withConnectors } from '../../canvas/clipboard'
 import { MediaNote } from './MediaNote'
 import { imageSource, showsMedia, useMediaPaste, type PlacedFile, type YouTubeVideo } from '../../canvas/media'
+import { Bursts } from './Bursts'
 import { Cursors } from './Cursors'
 import { ConnectorEdge, DraftConnector, type ConnectorEdgeType } from './Connector'
 import { ShapeNode, type ShapeNodeType } from './ShapeNode'
@@ -43,6 +45,7 @@ import { backZ, frontZ, inOrder, nextZ, previousZ } from '../../canvas/stacking'
 import type { ToolDrag } from '../../canvas/toolDrag'
 import { ToolGhost, type OnDrop } from './ToolGhost'
 import { SELECT, type Tool } from '../../canvas/tools'
+import { play } from '@/src/lib/sound'
 
 const nodeTypes = { shape: ShapeNode }
 const edgeTypes = { connector: ConnectorEdge }
@@ -50,6 +53,8 @@ const edgeTypes = { connector: ConnectorEdge }
 type Props = {
   boardId: string
   document: BoardDocument
+  /** Whether changes to `document` are happening now, rather than being what was there already. */
+  live: boolean
   /** An element to select and bring into view once the board is there. */
   at?: string
   editable: boolean
@@ -108,6 +113,12 @@ const toEdge = cached((element: ConnectorElement): ConnectorEdgeType => ({
   ariaLabel: element.label ? `Connector: ${element.label}` : 'Connector'
 }))
 
+const toArrivedNode = cached((element: NodeElement): ShapeNodeType => ({ ...toNode(element), className: 'arrived' }))
+const toArrivedEdge = cached((element: ConnectorElement): ConnectorEdgeType => ({
+  ...toEdge(element),
+  className: 'arrived'
+}))
+
 function without<T>(map: ReadonlyMap<string, T>, key: string): ReadonlyMap<string, T> {
   if (!map.has(key)) return map
   const next = new Map(map)
@@ -130,6 +141,7 @@ export function BoardCanvas(props: Props) {
 function Canvas({
   boardId,
   document,
+  live,
   at,
   editable,
   tool,
@@ -159,12 +171,14 @@ function Canvas({
   /** Drags and resizes other people haven't finished. */
   const othersFrames = useSyncExternalStore(presence.subscribe, presence.getFrames)
 
+  const { arrived, bursts } = useArrivals(document, live)
+
   const selecting = tool.type === 'select'
 
   const nodes = useMemo(() => {
     const elements = inOrder([...document.values()].filter((element) => element.kind === 'node'))
     return elements.map((element) => {
-      const node = toNode(element)
+      const node = arrived.has(element.id) ? toArrivedNode(element) : toNode(element)
       const draft = drafts.get(element.id) ?? othersFrames.get(element.id)
       if (!draft && !selected.has(element.id)) return node
       const { x, y, w, h } = { ...element, ...draft }
@@ -177,7 +191,7 @@ function Canvas({
         selected: selected.has(element.id)
       }
     })
-  }, [document, drafts, othersFrames, selected])
+  }, [document, drafts, othersFrames, selected, arrived])
 
   useEffect(() => {
     reporter.drag(
@@ -193,10 +207,10 @@ function Canvas({
   const edges = useMemo(() => {
     const elements = inOrder([...document.values()].filter((element) => element.kind === 'connector'))
     return elements.map((element) => {
-      const edge = toEdge(element)
+      const edge = arrived.has(element.id) ? toArrivedEdge(element) : toEdge(element)
       return selected.has(element.id) ? { ...edge, selected: true } : edge
     })
-  }, [document, selected])
+  }, [document, selected, arrived])
 
   const select = (id: string, on: boolean) =>
     setSelected((previous) => {
@@ -262,7 +276,10 @@ function Canvas({
         }
       }
     }
-    if (edits.length > 0) submit(edits)
+    if (edits.length > 0) {
+      play('drop')
+      submit(edits)
+    }
   }
 
   const onEdgesChange = (changes: EdgeChangeset<ConnectorEdgeType>) => {
@@ -571,6 +588,7 @@ function Canvas({
       >
         <Background />
         <Controls showInteractive={false} />
+        <Bursts bursts={bursts} />
         <Cursors presence={presence} />
         {editable && selecting && !editing && drafts.size === 0 && chosen.length > 0 && (
           <Beside elements={chosen} document={document} rows={texts.length > 0 ? 2 : 1} wide={texts.length > 0}>

@@ -29,7 +29,7 @@ export function DetailsMenu({ board, editable }: { board: Board; editable: boole
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={8} className="z-20">
-          <Popover.Popup className="w-80 max-w-[calc(100vw-1rem)] space-y-3 rounded-xl border bg-popover p-4 text-sm shadow-md outline-none">
+          <Popover.Popup className="w-80 max-w-[calc(100vw-1rem)] space-y-3 rounded-xl border bg-popover p-4 text-sm shadow-md outline-none popup">
             <Popover.Title className="font-medium text-heading">Board details</Popover.Title>
             {editable ? (
               <form onSubmit={save}>

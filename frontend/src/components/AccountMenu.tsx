@@ -1,17 +1,16 @@
 import { useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { Popover } from '@base-ui/react/popover'
 import { confirmLogOut, useDeleteAccount, useLogOut, useMe } from '@/src/api/auth'
-import { cn } from '@/src/lib/utils'
 import { Avatar } from './Avatar'
-import { ConnectAi } from './ConnectAi'
 import { ErrorNote } from './ErrorNote'
-import { Button } from './ui/button'
+import { Button, buttonVariants } from './ui/button'
 
 /** Who is logged in, and the ways out. */
 export function AccountMenu() {
   const me = useMe()
   const logOut = useLogOut()
-  const [page, setPage] = useState<'menu' | 'ai' | 'delete'>('menu')
+  const [page, setPage] = useState<'menu' | 'delete'>('menu')
   return (
     <Popover.Root onOpenChange={() => setPage('menu')}>
       <Popover.Trigger
@@ -23,21 +22,18 @@ export function AccountMenu() {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="end" sideOffset={8} className="z-20">
-          <Popover.Popup
-            className={cn(
-              'max-w-[calc(100vw-1rem)] rounded-xl border bg-popover p-4 text-sm shadow-md outline-none',
-              page === 'ai' ? 'w-96' : 'w-60'
-            )}
-          >
+          <Popover.Popup className="w-60 rounded-xl border bg-popover p-4 text-sm shadow-md outline-none popup">
             <Popover.Title className="truncate font-medium text-heading">{me.displayName}</Popover.Title>
             <p className="truncate text-muted-foreground">{me.email}</p>
             {page === 'delete' && <DeleteAccount onCancel={() => setPage('menu')} />}
-            {page === 'ai' && <ConnectAi onBack={() => setPage('menu')} />}
             {page === 'menu' && (
               <>
-                <Button variant="outline" size="sm" className="mt-3 w-full" onClick={() => setPage('ai')}>
+                <Link
+                  to="/connect"
+                  className={buttonVariants({ variant: 'outline', size: 'sm', className: 'mt-3 w-full' })}
+                >
                   Connect an AI
-                </Button>
+                </Link>
                 <Button
                   variant="outline"
                   size="sm"

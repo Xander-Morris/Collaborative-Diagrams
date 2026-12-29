@@ -127,7 +127,7 @@ function ColorPicker({ nodes, submit }: { nodes: NodeElement[]; submit: (changes
         <Popover.Positioner side="top" sideOffset={10} className="z-20">
           <Popover.Popup
             aria-label="Color"
-            className="grid grid-cols-3 gap-1 rounded-xl border bg-popover p-1.5 shadow-md outline-none"
+            className="grid grid-cols-3 gap-1 rounded-xl border bg-popover p-1.5 shadow-md outline-none popup"
           >
             {COLORS.map(({ color, name }) => (
               <button

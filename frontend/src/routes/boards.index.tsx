@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useSuspenseInfiniteQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { LogOut, Pencil, Plus, Trash2 } from 'lucide-react'
+import { LogOut, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { requireUser, useMe } from '@/src/api/auth'
 import {
   boardListQuery,
@@ -12,10 +12,11 @@ import {
   type Board
 } from '@/src/api/boards'
 import { AccountMenu } from '@/src/components/AccountMenu'
+import { BoardIcon } from '@/src/components/BoardIcon'
 import { ErrorNote } from '@/src/components/ErrorNote'
 import { SearchResults } from '@/src/components/SearchResults'
 import { TitleInput } from '@/src/components/TitleInput'
-import { Button } from '@/src/components/ui/button'
+import { Button, buttonVariants } from '@/src/components/ui/button'
 import { Input } from '@/src/components/ui/input'
 import { formatTime } from '@/src/lib/utils'
 import { boardsWithUnsent } from '@/src/sync/unsent'
@@ -53,11 +54,14 @@ function Boards() {
     <main className="mx-auto w-full max-w-3xl px-6 py-10">
       <header className="mb-6 flex items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Your boards</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">Your boards</h1>
           <p className="mt-1 text-sm text-muted-foreground">Signed in as {me.displayName}</p>
         </div>
         <div className="flex items-center gap-2">
           <AccountMenu />
+          <Link to="/connect" className={buttonVariants({ variant: 'outline' })} aria-label="Connect an AI">
+            <Sparkles /> <span className="hidden sm:inline">Connect an AI</span>
+          </Link>
           <Button onClick={createBoard} disabled={create.isPending}>
             <Plus /> New board
           </Button>
@@ -76,11 +80,14 @@ function Boards() {
       {text ? (
         <SearchResults text={text} />
       ) : boards.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
-          No boards yet. Create one to start drawing.
-        </p>
+        <div className="rounded-xl border-2 border-dashed bg-card px-6 py-12 text-center">
+          <p className="text-lg font-semibold text-heading">No boards yet</p>
+          <p className="mt-1 text-muted-foreground">
+            Create one to start drawing, or connect an AI and ask it to draw the first one.
+          </p>
+        </div>
       ) : (
-        <ul className="divide-y rounded-xl border bg-card">
+        <ul className="divide-y overflow-hidden rounded-xl border bg-card">
           {boards.map((board) => (
             <BoardRow key={board.id} board={board} userId={me.id} unsent={unsent?.includes(board.id)} />
           ))}
@@ -102,8 +109,9 @@ function BoardRow({ board, userId, unsent }: { board: Board; userId: string; uns
   const leave = useRemoveMember(board.id)
 
   return (
-    <li className="px-4 py-3">
+    <li className="group px-4 py-3 transition-colors hover:bg-brand/5">
       <div className="flex min-h-9 items-center gap-2">
+        <BoardIcon id={board.id} />
         {renaming ? (
           <TitleInput
             title={board.title}

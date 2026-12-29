@@ -28,7 +28,7 @@ export function SignIn({ mode, redirect, error }: Props) {
   const signingUp = mode === 'signup'
   const verb = signingUp ? 'Sign up' : 'Log in'
   return (
-    <main className="m-auto w-full max-w-sm p-6">
+    <main className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-xl border bg-card p-8">
       <h1 className="text-2xl font-semibold tracking-tight">{verb}</h1>
       <div className="mt-6 space-y-3">
         {PROVIDERS.map(({ id, name, Logo }) => (

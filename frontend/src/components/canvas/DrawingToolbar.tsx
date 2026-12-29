@@ -153,7 +153,7 @@ export function ToolButton({ label, shortcut, active, wide, disabled, onClick, .
       aria-keyshortcuts={shortcut?.replace('Ctrl', 'Control')}
       title={shortcut ? `${label} (${shortcut})` : label}
       className={cn(
-        'grid size-9 touch-none place-items-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-heading focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted data-popup-open:text-heading aria-disabled:pointer-events-none aria-disabled:opacity-40 [&_svg]:size-4.5',
+        'grid size-9 touch-none place-items-center rounded-lg text-muted-foreground transition-[scale,background-color,color] duration-150 outline-none hover:bg-muted active:scale-85 hover:text-heading focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted data-popup-open:text-heading aria-disabled:pointer-events-none aria-disabled:opacity-40 [&_svg]:size-4.5',
         wide && 'flex w-auto items-center gap-1 px-2.5 text-sm whitespace-nowrap',
         active && 'bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground'
       )}
@@ -166,7 +166,7 @@ function ToolMenu({ side, children }: { side: 'top' | 'right' | 'bottom' | 'left
   return (
     <Menu.Portal>
       <Menu.Positioner side={side} sideOffset={10} className="z-20">
-        <Menu.Popup className="min-w-48 rounded-xl border bg-popover p-1 text-sm shadow-md outline-none">
+        <Menu.Popup className="min-w-48 rounded-xl border bg-popover p-1 text-sm shadow-md outline-none popup">
           {children}
         </Menu.Popup>
       </Menu.Positioner>

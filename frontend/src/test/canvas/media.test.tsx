@@ -69,6 +69,7 @@ function Board({ elements, editable }: { elements: BoardElement[]; editable: boo
   return (
     <BoardCanvas
       boardId="b1"
+      live
       document={document}
       editable={editable}
       tool={SELECT}

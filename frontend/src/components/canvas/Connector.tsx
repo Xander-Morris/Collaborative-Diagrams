@@ -27,8 +27,17 @@ function Arrow({ start, end, dashed }: { start: Point; end: Point; dashed: boole
   const { line, head } = arrowPaths(start, end)
   return (
     <>
-      <path d={line} fill="none" stroke="currentColor" strokeWidth={1.5} strokeDasharray={dashed ? '6 5' : undefined} />
-      <path d={head} fill="currentColor" />
+      <path
+        d={line}
+        // Lets the line be drawn in from one end, however long it is. Dashes need its real length.
+        pathLength={dashed ? undefined : 1}
+        className={dashed ? 'connector-line-dashed' : 'connector-line'}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.5}
+        strokeDasharray={dashed ? '6 5' : undefined}
+      />
+      <path d={head} className="connector-head" fill="currentColor" />
     </>
   )
 }

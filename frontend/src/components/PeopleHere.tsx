@@ -1,6 +1,7 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { Sparkles } from 'lucide-react'
 import { useMe } from '@/src/api/auth'
+import { play } from '@/src/lib/sound'
 import { cn } from '@/src/lib/utils'
 import type { PresenceStore } from '@/src/sync/presence'
 import { Avatar } from './Avatar'
@@ -20,13 +21,19 @@ export function PeopleHere({ presence, following, onFollow }: Props) {
   const here = useSyncExternalStore(presence.subscribe, presence.getPeople)
   const ais = unique(here.filter(({ ai }) => ai))
   const others = unique(here.filter(({ ai, userId }) => !ai && userId !== me.id))
+  const count = others.length + ais.length
+  const before = useRef(0)
+  useEffect(() => {
+    if (count > before.current) play('join')
+    before.current = count
+  }, [count])
   if (others.length === 0 && ais.length === 0) return null
   const hidden = others.slice(MAX_SHOWN)
 
   return (
     <ul aria-label="Also here" className="flex -space-x-1.5">
       {ais.map(({ userId, displayName, color }) => (
-        <li key={`${userId} AI`}>
+        <li key={`${userId} AI`} className="animate-pop">
           <button
             type="button"
             aria-label={`Follow ${displayName}`}
@@ -47,7 +54,7 @@ export function PeopleHere({ presence, following, onFollow }: Props) {
         </li>
       ))}
       {others.slice(0, MAX_SHOWN).map(({ userId, displayName, color }) => (
-        <li key={userId} title={displayName} className="rounded-full ring-2 ring-card">
+        <li key={userId} title={displayName} className="animate-pop rounded-full ring-2 ring-card">
           <Avatar name={displayName} color={color} />
           <span className="sr-only">{displayName}</span>
         </li>
