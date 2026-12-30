@@ -49,7 +49,32 @@ one process couldn't read the messages fast enough. With the same 500 people spr
 | 3,500            | 35,000                        | 5 ms   | 15 ms           | 19 ms           |
 | 6,000            | 60,000                        | 4 ms   | 15 ms           | 19 ms           |
 
-The server's real limit is somewhere above that, and hasn't been found.
+These are from before search was added, which also reads every edit, and before the change below. Repeating the last row
+with search but without that change gave 99th percentiles of 35 to 71 ms.
+
+## Messages aren't compressed
+
+Browsers offer to compress WebSocket messages, and Tomcat accepts whenever they do. But it compresses a message again for
+each person it goes to, and takes new memory each time. With 10 people on a board, one edit is compressed 10 times. In a
+profile, this was 94% of all the memory the server allocated, to shorten messages of only a few hundred bytes.
+
+So `sync/WebSocketConfig` hides the offer from Tomcat. The cost is that opening a large board sends more data, because
+that first message would have gained from it.
+
+### Results
+
+Search was on, and the load test was split over 5 or 10 processes. Nothing was lost, rejected, or disconnected.
+
+| People | Edits per second | Compressed | Seconds | Median | 95th percentile | 99th percentile |
+| ------ | ---------------- | ---------- | ------- | ------ | --------------- | --------------- |
+| 500    | 10,000           | Yes        | 6       | 4.6 s  | 6.1 s           | 6.4 s           |
+| 500    | 10,000           | No         | 6       | 7 ms   | 13 ms           | 16 ms           |
+| 500    | 10,000           | No         | 20      | 8 ms   | 15 ms           | 39 ms           |
+| 1,000  | 10,000           | No         | 30      | 18 ms  | 35 ms           | 49 ms           |
+| 1,000  | 15,000           | No         | 6       | 25 ms  | 45 ms           | 60 ms           |
+
+At 15,000 edits a second, 150,000 messages a second are delivered. The compressed row is a server that can't keep up, so
+its times only grow the longer it runs.
 
 ## Many edits on one board
 
