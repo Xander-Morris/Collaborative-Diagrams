@@ -7,11 +7,13 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import com.collabdiagrams.ratelimit.RateLimitingService;
+import org.apache.tomcat.websocket.Constants;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.adapter.standard.StandardWebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -27,6 +29,12 @@ class SyncHandler extends TextWebSocketHandler {
 	private static final String CONNECTION = "connection";
 
 	private static final Duration HELLO_TIMEOUT = Duration.ofSeconds(10);
+
+	/**
+	 * How long the reason for closing may wait for a message that is still being sent. Tomcat's own 50 ms is often gone
+	 * by the time it gets its turn, and then the client sees a dropped connection with no reason.
+	 */
+	private static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(5);
 
 	/** The ticket expired or was invalid. Clients fetch a new one and retry. */
 	private static final CloseStatus UNAUTHORIZED = new CloseStatus(4401, "Invalid ticket");
@@ -60,6 +68,11 @@ class SyncHandler extends TextWebSocketHandler {
 
 	@Override
 	public void afterConnectionEstablished(WebSocketSession session) {
+		if (session instanceof StandardWebSocketSession standard) {
+			standard.getNativeSession()
+				.getUserProperties()
+				.put(Constants.ABNORMAL_SESSION_CLOSE_SEND_TIMEOUT_PROPERTY, CLOSE_TIMEOUT.toMillis());
+		}
 		CompletableFuture.delayedExecutor(helloTimeout.toMillis(), TimeUnit.MILLISECONDS, Thread::startVirtualThread)
 			.execute(() -> {
 				if (session.isOpen() && connection(session) == null) {

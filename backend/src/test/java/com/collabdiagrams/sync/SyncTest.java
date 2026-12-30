@@ -1,6 +1,7 @@
 package com.collabdiagrams.sync;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -225,6 +226,32 @@ class SyncTest extends IntegrationTest {
 		garbled.next("welcome");
 		garbled.sendText("{nope");
 		assertThat(garbled.closeCode()).isEqualTo(1007);
+	}
+
+	/** The reason has to wait its turn behind the message being sent, rather than be dropped. */
+	@Test
+	void aClientInTheMiddleOfAMessageStillLearnsWhyItWasDisconnected() throws Exception {
+		fillWithMoreThanTheNetworkHolds();
+		var slow = SyncClient.joinWithoutReading(port, owner, board);
+		// Long enough for the server to get stuck sending the board.
+		Thread.sleep(1000);
+		slow.sendText("{nope");
+		Thread.sleep(500);
+		slow.startReading();
+		assertThat(slow.closeCode()).isEqualTo(1007);
+	}
+
+	private void fillWithMoreThanTheNetworkHolds() {
+		var format = "0-1:b ".repeat(4000).strip();
+		var changes = new ArrayList<Map<String, Object>>();
+		for (int i = 0; i < 800; i++) {
+			var node = new HashMap<>(node("n" + i));
+			node.put("format", format);
+			changes.add(create(node));
+		}
+		var edit = new OperationCommitter.Edit(UUID.fromString(owner.userId()), UUID.randomUUID(),
+				Change.parse(JSON.valueToTree(changes)));
+		committer.commit(UUID.fromString(board), List.of(edit), new TestReplica());
 	}
 
 	@Test

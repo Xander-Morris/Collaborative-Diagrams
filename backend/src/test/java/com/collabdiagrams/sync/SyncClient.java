@@ -33,29 +33,41 @@ public final class SyncClient {
 
 	private final WebSocket socket;
 
-	private SyncClient(int port, String origin) {
+	private SyncClient(int port, String origin, boolean reading) {
 		var builder = HTTP.newWebSocketBuilder();
 		if (origin != null) {
 			builder.header("Origin", origin);
 		}
-		this.socket = builder.buildAsync(URI.create("ws://localhost:" + port + "/ws"), new Listener()).join();
+		this.socket = builder.buildAsync(URI.create("ws://localhost:" + port + "/ws"), new Listener(reading)).join();
 	}
 
 	static SyncClient connect(int port) {
-		return new SyncClient(port, null);
+		return new SyncClient(port, null, true);
 	}
 
 	static SyncClient connectFrom(int port, String origin) {
-		return new SyncClient(port, origin);
+		return new SyncClient(port, origin, true);
 	}
 
 	/** Connects and says hello. The welcome message is still in the inbox. */
 	public static SyncClient join(int port, TestClient user, String boardId, Long lastSeq) {
-		var client = connect(port);
+		return join(connect(port), user, boardId, lastSeq);
+	}
+
+	/** Joins like a client on a stalled network, which takes in nothing until {@link #startReading}. */
+	static SyncClient joinWithoutReading(int port, TestClient user, String boardId) {
+		return join(new SyncClient(port, null, false), user, boardId, null);
+	}
+
+	private static SyncClient join(SyncClient client, TestClient user, String boardId, Long lastSeq) {
 		var ticket = user.post("/api/boards/" + boardId + "/ticket", null).text("ticket");
 		client.send(lastSeq == null ? Map.of("type", "hello", "ticket", ticket)
 				: Map.of("type", "hello", "ticket", ticket, "lastSeq", lastSeq));
 		return client;
+	}
+
+	void startReading() {
+		socket.request(1);
 	}
 
 	void send(Object message) {
@@ -123,6 +135,19 @@ public final class SyncClient {
 	private final class Listener implements WebSocket.Listener {
 
 		private final StringBuilder partial = new StringBuilder();
+
+		private final boolean reading;
+
+		Listener(boolean reading) {
+			this.reading = reading;
+		}
+
+		@Override
+		public void onOpen(WebSocket webSocket) {
+			if (reading) {
+				webSocket.request(1);
+			}
+		}
 
 		@Override
 		public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
