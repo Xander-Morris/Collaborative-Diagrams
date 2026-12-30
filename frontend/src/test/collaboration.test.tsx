@@ -21,12 +21,15 @@ const joined = vi.fn()
 let details: Board
 /** Why the API won't change it, if it won't. */
 let refusal: string | null
+/** Whether new connections fail. A dropped one is otherwise retried within half a second, however far the test has got. */
+let networkDown: boolean
 
 beforeEach(() => {
   board1 = new FakeServer()
   joined.mockReset()
   details = board('b1', 'Plan', 'editor')
   refusal = null
+  networkDown = false
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 800))
   vi.stubGlobal(
     'WebSocket',
@@ -40,7 +43,9 @@ beforeEach(() => {
     }
   )
   api.use(
-    http.post('/api/boards/b1/ticket', () => HttpResponse.json({ ticket: connecting.id })),
+    http.post('/api/boards/b1/ticket', () =>
+      networkDown ? HttpResponse.error() : HttpResponse.json({ ticket: connecting.id })
+    ),
     http.post('/api/boards/b1/join', () => {
       joined()
       return HttpResponse.json(board('b1', 'Plan'))
@@ -286,6 +291,7 @@ test('someone offline keeps drawing, and it all merges when they are back', asyn
   existing(node('Box'), node('Other', { x: 400 }))
   const a = await join(ada)
   const b = await join(lin)
+  networkDown = true
   act(() => b.link().drop())
   expect(b.status()).toBe('Offline')
   b.write('Rectangle: Box', 'Offline work')
@@ -298,6 +304,7 @@ test('someone offline keeps drawing, and it all merges when they are back', asyn
   expect(a.shapes()).toEqual(['Rectangle: Box', 'Rectangle: Meanwhile'])
 
   const connections = board1.links.length
+  networkDown = false
   act(() => void window.dispatchEvent(new Event('online')))
   await waitFor(() => expect(board1.links[connections]?.up).toHaveLength(1))
   sync()
@@ -310,6 +317,7 @@ test('leaving the board while offline loses nothing', async () => {
   existing(node('Box'))
   const a = await join(ada)
   const b = await join(lin)
+  networkDown = true
   act(() => b.link().drop())
   b.write('Rectangle: Box', 'Offline work')
   fireEvent.click(b.view.getByRole('link', { name: 'Your boards' }))
@@ -317,6 +325,7 @@ test('leaving the board while offline loses nothing', async () => {
   sync()
   expect(a.shapes()).toEqual(['Rectangle: Box'])
 
+  networkDown = false
   const again = await join(lin)
   expect(again.status()).toBe('Saved')
   expect([a.shapes(), again.shapes()]).toEqual([['Rectangle: Offline work'], ['Rectangle: Offline work']])
