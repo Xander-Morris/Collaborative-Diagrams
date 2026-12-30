@@ -81,6 +81,26 @@ test('the page says so when the AI gets in', async () => {
   expect(play).toHaveBeenCalledWith('success')
 })
 
+test('a key made before the page has loaded still counts', async () => {
+  let answer = () => {}
+  server.use(
+    http.get(
+      '/api/me/key',
+      async () => {
+        await new Promise<void>((resolve) => (answer = resolve))
+        return HttpResponse.json({ createdAt: null, usedAt: null })
+      },
+      { once: true }
+    )
+  )
+  openApp('/connect')
+  await userEvent.click(await screen.findByRole('button', { name: 'Make a key' }))
+  await waitFor(() => expect(createdAt).not.toBeNull())
+  answer()
+  expect(await screen.findByTestId('Your key')).toBeVisible()
+  expect(await screen.findByText('Waiting for your AI.')).toBeVisible()
+})
+
 test('coming back, the key can only be replaced', async () => {
   createdAt = usedAt = '2026-12-27T12:00:00Z'
   openApp('/connect')
