@@ -111,12 +111,37 @@ From when an edit is saved until a search finds it, on the computer described in
 
 Kafka is slower here, since it is an extra step. What it gives is above, and isn't speed.
 
-- **With Kafka stopped**, 300 edits in a row were saved in 1 ms each at the median, and 2 ms at the 99th percentile. The
-  last one could be found about 3 seconds after Kafka was started again.
-- **With the only server killed** right after saving an edit, it could be found about 12 seconds after the server was
-  started again. Most of that is Kafka waiting to be sure that the old one is gone.
+**With the only server killed** right after saving an edit, it could be found about 12 seconds after the server was
+started again. Most of that is Kafka waiting to be sure that the old one is gone.
 
 `node scripts/load-test.mjs search` measures the table. For the rows with other edits, run `live` at the same time.
+
+### Losing Kafka
+
+500 people on 50 boards made 1,000 edits a second the whole time, while Kafka went away and came back. From sending an edit
+until its sender heard that it was saved, in four runs:
+
+| Kafka        | Median        | 99th percentile |
+| ------------ | ------------- | --------------- |
+| Running      | 1.8 to 1.9 ms | 5 to 83 ms      |
+| Gone         | 1.8 ms        | 4 to 13 ms      |
+| Catching up  | 1.9 to 2.3 ms | 8 to 115 ms     |
+
+Saving is no slower without Kafka. The 99th percentiles differ a lot from run to run, also while Kafka is running, so they
+don't show more than that. No edit was lost.
+
+Then, how long until the last text written during the outage could be found on all 50 boards, in two runs of each:
+
+| Kafka was                          | Ready after being started | Everything found after that |
+| ---------------------------------- | ------------------------- | --------------------------- |
+| Shut down properly (`stop`)        | 3.4 and 3.8 s             | 3.4 and 1.6 s               |
+| Killed, as in a crash (`kill`)     | 13.2 and 13.3 s           | 3.4 and 3.8 s               |
+
+Catching up takes a few seconds, most of it the servers dividing the boards between them again. After a crash, Kafka itself
+needs about 10 seconds more, because it waits until it is sure that its earlier self is gone. With several Kafka servers,
+another would take over instead, but that hasn't been measured.
+
+`node scripts/load-test.mjs outage` measures this. See [Performance.md](Performance.md#measuring-it-yourself).
 
 ## Limits
 

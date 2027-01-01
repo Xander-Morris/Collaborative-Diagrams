@@ -105,6 +105,22 @@ At 900, batches also cut the database's transactions from about 50,000 to 24,000
 board, they make no real difference here. A database on another computer takes longer to answer, so they should start to
 help sooner there, but that hasn't been measured.
 
+### When people fight over one shape
+
+In the other tests, each person moves a shape of their own. Here, all 10 people on a board drag the same one. 500 people
+on 50 boards, 2,000 edits a second, three runs of 6 seconds each:
+
+| Shapes on each board | Median          | 95th percentile | 99th percentile |
+| -------------------- | --------------- | --------------- | --------------- |
+| 10, one each         | 1.8 to 2.3 ms   | 12 to 13 ms     | 15 to 18 ms     |
+| 1, shared by all     | 1.7 to 2.4 ms   | 12 to 13 ms     | 16 to 19 ms     |
+
+Clashing costs nothing extra, because edits are put in order by board and not by shape. The price is paid by every busy
+board instead: two people editing different corners wait for each other just the same.
+
+Nothing was rejected, and every person ended with the shape exactly where someone opening the board afterwards sees it.
+That place is where the last saved edit put it. The moves before it are in the history, but nobody's moves are combined.
+
 ### On two servers
 
 The same test with two servers sharing one database, and the people on each board split evenly between them. The times are
@@ -130,6 +146,9 @@ is one run of 15 seconds, so expect other runs to differ a little.
 The load test's own timers are up to about 20 ms late on Windows, which counts against the server in the 95th and 99th
 percentiles.
 
+Percentiles from several processes can't be averaged into one. Only a run from a single process gives exact figures for
+everybody in it. The runs with shared shapes, and those in [Search.md](Search.md#losing-kafka), are from one process.
+
 ## Measuring it yourself
 
 Start the backend with `SPRING_PROFILES_ACTIVE` set to `fake-login`, and run `node scripts/fake-login.mjs` beside it, so
@@ -151,6 +170,7 @@ $env:API_URL = "http://localhost:8081"
 node scripts/load-test.mjs cold   # opening boards, about a minute
 node scripts/load-test.mjs live   # many people at once
 node scripts/load-test.mjs search # how soon new text can be found, see Search.md
+node scripts/load-test.mjs outage # many people at once while Kafka is gone, see Search.md
 ```
 
 | Setting                               | Default          | Meaning                                                                                |
@@ -158,7 +178,16 @@ node scripts/load-test.mjs search # how soon new text can be found, see Search.m
 | `SIZES`                               | 1000,10000,50000 | `cold`: edits in each board's history                                                  |
 | `TRIALS`                              | 9                | `cold`: times each board is opened                                                     |
 | `PEOPLE`, `SECONDS`                   | 5, 20            | `search`: people who each write on their own board and search for it, and for how long  |
-| `BOARDS`, `PEOPLE`, `RATE`, `SECONDS` | 50, 10, 2, 20    | `live`: boards, people on each, edits a second by each person, and how long to measure |
+| `BOARDS`, `PEOPLE`, `RATE`, `SECONDS` | 50, 10, 2, 20    | `live`, `outage`: boards, people on each, edits a second by each person, and how long to measure |
+| `SHAPES`                              | same as `PEOPLE` | `live`, `outage`: shapes on each board. With fewer than people, they move the same ones |
+| `KAFKA_END`                           | kill             | `outage`: `kill` crashes Kafka, and `stop` shuts it down properly                      |
+
+`outage` stops and starts the Kafka container from `compose.yaml`, so the backend needs the `kafka` profile and that
+Kafka. `SECONDS` is how long it measures before the outage, and again during it.
+
+`live` and `outage` also check the boards themselves. `outOfOrder` counts edits that arrived out of turn, and
+`peopleWithADifferentBoard` counts people who ended with a shape somewhere else than a newcomer sees it. Both should be 0.
+"Own edit confirmed" counts from when an edit was due, and "same, from sending" leaves out the script's own late timers.
 
 One process can keep up with about 25,000 messages a second. Beyond that it measures itself, so start several at the same
 time, each with fewer `BOARDS`.
