@@ -4,12 +4,19 @@
 //   node scripts/load-test.mjs search how soon new text can be found
 // docs/Performance.md explains the settings and results.
 import { randomUUID } from 'node:crypto'
+import os from 'node:os'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 // Several servers sharing a database can be given, separated by commas. People on a board are spread across them.
 const SERVERS = (process.env.API_URL ?? 'http://localhost:8080').split(',')
 const setting = (name, fallback) => Number(process.env[name] ?? fallback)
+
+console.log(
+  `Environment: Node ${process.version}, ${os.platform()} ${os.release()} (${os.arch()}), ` +
+    `${os.cpus().length} logical CPUs, ${os.cpus()[0]?.model ?? 'unknown CPU'}, ` +
+    `${Math.round(os.totalmem() / 1024 ** 3)} GiB RAM, ${SERVERS.length} server(s)`
+)
 
 const cookies = new Map()
 async function send(method, path, body, server = SERVERS[0]) {

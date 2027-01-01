@@ -13,6 +13,7 @@ videos, [docs/Search.md](docs/Search.md) for search and why it can use Kafka,
 [docs/RateLimiting.md](docs/RateLimiting.md) for limits on how fast one person can go,
 [docs/Deploying.md](docs/Deploying.md) for putting it online,
 and [docs/SeveralServers.md](docs/SeveralServers.md) for running more than one backend.
+For a system overview, see [docs/Architecture.md](docs/Architecture.md).
 
 - `backend/`: Java 25, Spring Boot, PostgreSQL, and optionally Kafka
 - `frontend/`: TypeScript, React, Vite, Tailwind CSS, TanStack Query and Router
